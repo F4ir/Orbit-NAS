@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -486,4 +487,49 @@ func publicLink(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Error(w, "This link does not exist or has expired.", 404)
+}
+
+// apiFilesSave writes a text file, for example the config file of an app.
+func apiFilesSave(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path    string `json:"path"`
+		Content string `json:"content"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	p, err := safePath(req.Path)
+	if err != nil || isProtected(p) {
+		fail(w, 400, "bad path")
+		return
+	}
+	if len(req.Content) > 5<<20 {
+		fail(w, 400, "file is too big to edit here")
+		return
+	}
+	st, err := os.Stat(p)
+	if err == nil && st.IsDir() {
+		fail(w, 400, "bad path")
+		return
+	}
+	tmp := p + ".saving"
+	if err := os.WriteFile(tmp, []byte(req.Content), 0664); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	if err == nil {
+		// keep owner and rights of the old file, apps may need them
+		os.Chmod(tmp, st.Mode().Perm())
+		if sys, okSys := st.Sys().(*syscall.Stat_t); okSys {
+			os.Lchown(tmp, int(sys.Uid), int(sys.Gid))
+		}
+	} else {
+		giveToShares(tmp, false)
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		os.Remove(tmp)
+		fail(w, 400, err.Error())
+		return
+	}
+	ok(w, nil)
 }

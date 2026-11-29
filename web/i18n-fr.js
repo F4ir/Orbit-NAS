@@ -459,3 +459,29 @@ Object.assign(I18N.fr, {
 "Missing": "Absent",
 "Broken": "En panne"
 });
+
+// 0.5.3: app settings
+Object.assign(I18N.fr, {
+"App files": "Fichiers de l'app",
+"App settings": "Réglages de l'app",
+"Config files": "Fichiers de config",
+"Empty = no Open button": "Vide = pas de bouton Ouvrir",
+"Lowercase letters, numbers, - and _": "Minuscules, chiffres, - et _",
+"Most apps keep their own config files in their app folder. Open the folder to see and edit them.": "La plupart des apps gardent leurs fichiers de config dans leur dossier. Ouvrez le dossier pour les voir et les modifier.",
+"Only when the app itself makes a secure page.": "Seulement si l'app crée elle-même une page sécurisée.",
+"Open app folder": "Ouvrir le dossier de l'app",
+"Open button": "Bouton Ouvrir",
+"Path (optional)": "Chemin (optionnel)",
+"Proxy port (http)": "Port du proxy (http)",
+"Proxy port (https)": "Port du proxy (https)",
+"The app uses https": "L'app utilise https",
+"Tip: restart the app after you change its config file.": "Astuce : redémarrez l'app après avoir changé son fichier de config.",
+"Turn on when the page says \"plain HTTP request was sent to HTTPS port\".": "Activez si la page dit \"plain HTTP request was sent to HTTPS port\".",
+"Use them in compose.yml as ${PASSWORD}.": "Utilisez-les dans compose.yml avec ${PASSWORD}.",
+"Variables (.env file, optional)": "Variables (fichier .env, optionnel)",
+"Variables for the compose file, one per line, like PASSWORD=secret. Use them in compose.yml as ${PASSWORD}.": "Variables pour le fichier compose, une par ligne, comme PASSWORD=secret. Utilisez-les dans compose.yml avec ${PASSWORD}.",
+"Where the Open button of this app goes.": "Où mène le bouton Ouvrir de cette app.",
+"file is too big to edit here": "fichier trop gros pour être modifié ici",
+"not a port number": "pas un numéro de port"
+});
+Object.assign(I18N.fr, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "Lors de la première configuration d'AdGuard, gardez le port web sur 3000, sinon cette page ne marche plus."});

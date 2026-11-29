@@ -359,6 +359,7 @@ func registerAPI(mux *http.ServeMux) {
 	auth("POST /api/files/rename", apiFilesRename)
 	auth("POST /api/files/move", apiFilesMove)
 	auth("POST /api/files/delete", apiFilesDelete)
+	auth("POST /api/files/save", apiFilesSave)
 	auth("GET /api/files/links", apiFilesLinks)
 	auth("POST /api/files/links", apiFilesLinkCreate)
 	auth("POST /api/files/links/delete", apiFilesLinkDelete)

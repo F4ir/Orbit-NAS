@@ -460,3 +460,29 @@ Object.assign(I18N.de, {
 "Missing": "Fehlt",
 "Broken": "Defekt"
 });
+
+// 0.5.3: app settings
+Object.assign(I18N.de, {
+"App files": "App-Dateien",
+"App settings": "App-Einstellungen",
+"Config files": "Konfigurationsdateien",
+"Empty = no Open button": "Leer = kein Öffnen-Knopf",
+"Lowercase letters, numbers, - and _": "Kleinbuchstaben, Zahlen, - und _",
+"Most apps keep their own config files in their app folder. Open the folder to see and edit them.": "Die meisten Apps speichern ihre Konfigurationsdateien im App-Ordner. Öffne den Ordner, um sie anzusehen und zu ändern.",
+"Only when the app itself makes a secure page.": "Nur wenn die App selbst eine sichere Seite liefert.",
+"Open app folder": "App-Ordner öffnen",
+"Open button": "Öffnen-Knopf",
+"Path (optional)": "Pfad (optional)",
+"Proxy port (http)": "Proxy-Port (http)",
+"Proxy port (https)": "Proxy-Port (https)",
+"The app uses https": "Die App nutzt https",
+"Tip: restart the app after you change its config file.": "Tipp: Starte die App neu, nachdem du ihre Konfiguration geändert hast.",
+"Turn on when the page says \"plain HTTP request was sent to HTTPS port\".": "Einschalten, wenn die Seite \"plain HTTP request was sent to HTTPS port\" meldet.",
+"Use them in compose.yml as ${PASSWORD}.": "Nutze sie in compose.yml als ${PASSWORD}.",
+"Variables (.env file, optional)": "Variablen (.env-Datei, optional)",
+"Variables for the compose file, one per line, like PASSWORD=secret. Use them in compose.yml as ${PASSWORD}.": "Variablen für die Compose-Datei, eine pro Zeile, wie PASSWORD=geheim. Nutze sie in compose.yml als ${PASSWORD}.",
+"Where the Open button of this app goes.": "Wohin der Öffnen-Knopf dieser App führt.",
+"file is too big to edit here": "Datei ist zu groß zum Bearbeiten",
+"not a port number": "keine Portnummer"
+});
+Object.assign(I18N.de, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "Lass bei der ersten Einrichtung von AdGuard den Web-Port auf 3000, sonst funktioniert diese Seite nicht mehr."});

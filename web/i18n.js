@@ -523,3 +523,29 @@ Object.assign(I18N.nl, {
 "Missing": "Weg",
 "Broken": "Kapot"
 });
+
+// 0.5.3: app settings
+Object.assign(I18N.nl, {
+"App files": "App-bestanden",
+"App settings": "App-instellingen",
+"Config files": "Config-bestanden",
+"Empty = no Open button": "Leeg = geen Openen-knop",
+"Lowercase letters, numbers, - and _": "Kleine letters, cijfers, - en _",
+"Most apps keep their own config files in their app folder. Open the folder to see and edit them.": "De meeste apps bewaren hun eigen config-bestanden in hun app-map. Open de map om ze te bekijken en aan te passen.",
+"Only when the app itself makes a secure page.": "Alleen als de app zelf een beveiligde pagina maakt.",
+"Open app folder": "App-map openen",
+"Open button": "Openen-knop",
+"Path (optional)": "Pad (optioneel)",
+"Proxy port (http)": "Proxy-poort (http)",
+"Proxy port (https)": "Proxy-poort (https)",
+"The app uses https": "De app gebruikt https",
+"Tip: restart the app after you change its config file.": "Tip: herstart de app nadat je het config-bestand hebt aangepast.",
+"Turn on when the page says \"plain HTTP request was sent to HTTPS port\".": "Zet aan als de pagina zegt \"plain HTTP request was sent to HTTPS port\".",
+"Use them in compose.yml as ${PASSWORD}.": "Gebruik ze in compose.yml als ${PASSWORD}.",
+"Variables (.env file, optional)": "Variabelen (.env-bestand, optioneel)",
+"Variables for the compose file, one per line, like PASSWORD=secret. Use them in compose.yml as ${PASSWORD}.": "Variabelen voor het compose-bestand, één per regel, zoals PASSWORD=geheim. Gebruik ze in compose.yml als ${PASSWORD}.",
+"Where the Open button of this app goes.": "Waar de Openen-knop van deze app naartoe gaat.",
+"file is too big to edit here": "bestand is te groot om hier aan te passen",
+"not a port number": "geen poortnummer"
+});
+Object.assign(I18N.nl, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "Laat bij de eerste setup van AdGuard de webpoort op 3000 staan, anders werkt deze pagina niet meer."});

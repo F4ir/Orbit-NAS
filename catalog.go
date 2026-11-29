@@ -21,6 +21,7 @@ type Template struct {
 	Color    string `json:"color"` // brand colour
 	WebVar   string `json:"webVar"`
 	WebPath  string `json:"webPath"`
+	Scheme   string `json:"scheme"` // "https" when the app only speaks https
 	Vars     []TVar `json:"vars"`
 	Compose  string `json:"-"`
 	Popular  bool   `json:"popular"`
@@ -123,7 +124,7 @@ ${DRI}    restart: unless-stopped
     shm_size: 128mb
     restart: unless-stopped
 `},
-	{ID: "nextcloud", Name: "Nextcloud", Category: "Files", Icon: "nextcloud", Color: "#0082c9", Popular: true, WebVar: "PORT",
+	{ID: "nextcloud", Name: "Nextcloud", Category: "Files", Icon: "nextcloud", Color: "#0082c9", Popular: true, WebVar: "PORT", Scheme: "https",
 		Desc: "Your own cloud: files, calendar and contacts.", DescNL: "Je eigen cloud: bestanden, agenda en contacten.",
 		Vars: []TVar{port("8443"), {Key: "DATA", Label: "Data folder", Type: "path"}},
 		Compose: `services:
@@ -168,7 +169,7 @@ ${DRI}    restart: unless-stopped
 `},
 	{ID: "adguard", Name: "AdGuard Home", Category: "Network", Icon: "adguard", Color: "#68bc71", Popular: true, WebVar: "PORT",
 		Desc: "Blocks ads and trackers for every device at home.", DescNL: "Blokkeert reclame en trackers voor elk apparaat thuis.",
-		Vars: []TVar{port("3001")},
+		Vars: []TVar{{Key: "PORT", Label: "Web port", Type: "port", Default: "3001", Help: "In the first setup of AdGuard, keep the web port on 3000, else this page stops working."}},
 		Compose: `services:
   adguard:
     image: adguard/adguardhome:latest
@@ -398,7 +399,7 @@ ${DRI}    restart: unless-stopped
       - ${PORT}:3001
     restart: unless-stopped
 `},
-	{ID: "portainer", Name: "Portainer", Category: "Tools", Icon: "portainer", Color: "#13bef9", WebVar: "PORT",
+	{ID: "portainer", Name: "Portainer", Category: "Tools", Icon: "portainer", Color: "#13bef9", WebVar: "PORT", Scheme: "https",
 		Desc: "Advanced Docker manager.", DescNL: "Uitgebreid Docker-beheer.",
 		Vars: []TVar{{Key: "PORT", Label: "Web port (https)", Type: "port", Default: "9443"}},
 		Compose: `services:
@@ -414,7 +415,7 @@ ${DRI}    restart: unless-stopped
 `},
 	{ID: "npm", Name: "Nginx Proxy Manager", Category: "Network", Icon: "nginxproxymanager", Color: "#f15833", WebVar: "PORT",
 		Desc: "Reach your apps with your own domain and HTTPS.", DescNL: "Bereik je apps met je eigen domein en HTTPS.",
-		Vars: []TVar{port("81")},
+		Vars: []TVar{port("81"), {Key: "HTTP_PORT", Label: "Proxy port (http)", Type: "port", Default: "8880"}, {Key: "HTTPS_PORT", Label: "Proxy port (https)", Type: "port", Default: "4443"}},
 		Compose: `services:
   npm:
     image: jc21/nginx-proxy-manager:latest
@@ -423,8 +424,8 @@ ${DRI}    restart: unless-stopped
       - ${APPDATA}/data:/data
       - ${APPDATA}/letsencrypt:/etc/letsencrypt
     ports:
-      - 8880:80
-      - 8443:443
+      - ${HTTP_PORT}:80
+      - ${HTTPS_PORT}:443
       - ${PORT}:81
     restart: unless-stopped
 `},

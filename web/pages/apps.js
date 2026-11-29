@@ -4,7 +4,8 @@ function appIcon(a, size) {
   const img = a.icon ? `<img src="https://cdn.simpleicons.org/${esc(a.icon)}/white" alt="" onerror="this.replaceWith(document.createTextNode('${letter}'))" loading="lazy">` : '';
   return `<div class="app-ic" style="background:${esc(color)};${size ? `width:${size}px;height:${size}px` : ''}">${img || letter}</div>`;
 }
-const appUrl = (a) => a.webPort ? `${location.protocol}//${location.hostname}:${a.webPort}${a.webPath || ''}` : '';
+// apps speak plain http unless the app says https (the Orbit page itself may be on https)
+const appUrl = (a) => a.webPort ? `${a.scheme || 'http'}://${location.hostname}:${a.webPort}${a.webPath || ''}` : '';
 
 // apps need a folder for their data: Orbit picks the storage with the most free space by itself
 async function needAppsPath() {
@@ -65,7 +66,7 @@ Pages.apps = {
       render(body, cs.length ? `<div class="card" style="padding:8px 20px"><div class="table-wrap"><table class="table"><thead><tr><th>${t('Container')}</th><th>${t('Image')}</th><th>${t('Status')}</th><th>${t('Ports')}</th><th></th></tr></thead><tbody>
         ${cs.map((c, i) => `<tr><td><div class="row"><span class="dot ${c.state === 'running' ? 'good' : c.state === 'restarting' ? 'warn' : ''}"></span><b>${esc(c.name)}</b></div>${c.project && !own.has(c.project) ? `<div class="dim small">${t('not made here')}: ${esc(c.project)}</div>` : ''}</td>
         <td class="muted small mono">${esc(c.image)}</td><td class="small">${esc(c.status)}</td>
-        <td class="small">${(c.ports || []).map(p => { const hp = p.split(':')[0]; return p.endsWith('/tcp') ? `<a href="${location.protocol}//${location.hostname}:${hp}" target="_blank">${esc(p)}</a>` : esc(p); }).join('<br>') || '<span class="dim">-</span>'}</td>
+        <td class="small">${(c.ports || []).map(p => { const hp = p.split(':')[0]; return p.endsWith('/tcp') ? `<a href="http://${location.hostname}:${hp}" target="_blank">${esc(p)}</a>` : esc(p); }).join('<br>') || '<span class="dim">-</span>'}</td>
         <td class="r"><button class="icon-btn" data-c="${i}"><i data-i="more"></i></button></td></tr>`).join('')}</tbody></table></div></div>` : emptyState('layers', t('No containers'), t('Containers from your apps show up here.')));
       $$('[data-c]', body).forEach(b => b.onclick = () => {
         const c = cs[b.dataset.c];
@@ -90,8 +91,9 @@ Pages.apps = {
       { icon: 'download', label: t('Update'), run: async () => { if (await runJob(api('apps/action', { name: a.name, action: 'update' }), t('App updated'))) App.reload(); } },
       { icon: 'clock', label: a.autoUpdate ? t('Stop updating automatically') : t('Update automatically (at night)'), run: async () => { await api('apps/autoupdate', { name: a.name, on: !a.autoUpdate }); toast(t('Saved')); App.reload(); } },
       { icon: 'logs', label: t('Logs'), run: () => showLogs(a.title, () => api('apps/action', { name: a.name, action: 'logs' })) },
-      { icon: 'code', label: t('Edit settings (compose)'), run: () => editCompose(a) },
-      { icon: 'folder', label: t('Share app folder'), run: () => Pages.shares.edit(null, a.dir) },
+      { icon: 'settings', label: t('App settings'), run: () => editCompose(a) },
+      { icon: 'folder', label: t('App files'), run: () => { location.hash = 'files/' + encodeURIComponent(a.dir); } },
+      { icon: 'share', label: t('Share app folder'), run: () => Pages.shares.edit(null, a.dir) },
       '-',
       { icon: 'trash', label: t('Remove app'), danger: true, run: () => {
         const m = modal({
@@ -111,19 +113,35 @@ function showLogs(title, load) {
   m.$('#lgRef').onclick = go; go();
 }
 
+// tab key types two spaces in code boxes
+const codeTabs = ta => ta.onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(ta.selectionEnd); ta.selectionStart = ta.selectionEnd = s + 2; } };
+
 async function editCompose(a) {
   let r;
   try { r = await api('apps/compose?name=' + encodeURIComponent(a.name)); } catch (e) { toast(e.message, 'bad'); return; }
   const m = modal({
-    title: a.title + ' · compose.yml', icon: 'code', size: 'xl',
-    body: `<p class="muted" style="margin-top:0">${t('For advanced users. The app restarts with the new settings. A backup of the old file is kept.')}</p><textarea class="code" id="ceText" spellcheck="false">${esc(r.compose)}</textarea>`,
+    title: t('App settings') + ' · ' + a.title, icon: 'settings', size: 'xl',
+    body: `<div class="tabs" style="margin-bottom:14px"><button class="on" data-tb="open">${t('Open button')}</button><button data-tb="compose">compose.yml</button><button data-tb="env">.env</button><button data-tb="files">${t('Config files')}</button></div>
+      <div data-pane="open">
+        <p class="muted" style="margin-top:0">${t('Where the Open button of this app goes.')}</p>
+        <div class="grid g2">${field(t('Web port'), `<input type="number" id="ceWeb" min="0" max="65535" value="${r.webPort || ''}" placeholder="8080">`, t('Empty = no Open button'))}
+        ${field(t('Path (optional)'), `<input type="text" id="cePath" value="${esc(r.webPath || '')}" placeholder="/admin">`)}</div>
+        ${sw('ceHttps', t('The app uses https'), t('Turn on when the page says "plain HTTP request was sent to HTTPS port".'), r.https)}
+      </div>
+      <div data-pane="compose" hidden><p class="muted" style="margin-top:0">${t('For advanced users. The app restarts with the new settings. A backup of the old file is kept.')}</p><textarea class="code" id="ceText" spellcheck="false">${esc(r.compose)}</textarea></div>
+      <div data-pane="env" hidden><p class="muted" style="margin-top:0">${t('Variables for the compose file, one per line, like PASSWORD=secret. Use them in compose.yml as ${PASSWORD}.')}</p><textarea class="code" id="ceEnv" spellcheck="false" style="min-height:220px" placeholder="KEY=value">${esc(r.env || '')}</textarea></div>
+      <div data-pane="files" hidden><p class="muted" style="margin-top:0">${t('Most apps keep their own config files in their app folder. Open the folder to see and edit them.')}</p>
+        <div class="copy mono" style="margin-bottom:12px">${esc(r.dir)}</div><a class="btn" href="#files/${encodeURIComponent(r.dir)}" data-goto><i data-i="folder"></i>${t('Open app folder')}</a></div>`,
     foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="ceOk">${t('Save and apply')}</button>`
   });
-  m.$('#ceText').onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); const ta = e.target, s = ta.selectionStart; ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(ta.selectionEnd); ta.selectionStart = ta.selectionEnd = s + 2; } };
+  m.$$('[data-tb]').forEach(b => b.onclick = () => { m.$$('[data-tb]').forEach(x => x.classList.toggle('on', x === b)); m.$$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tb); });
+  m.$('[data-goto]').onclick = () => m.close();
+  codeTabs(m.$('#ceText'));
   m.$('#ceOk').onclick = () => busy(m.$('#ceOk'), async () => {
-    const job = await api('apps/compose', { name: a.name, compose: m.$('#ceText').value });
+    const res = await api('apps/compose', { name: a.name, compose: m.$('#ceText').value, env: m.$('#ceEnv').value, webPort: +m.$('#ceWeb').value || 0, webPath: m.$('#cePath').value.trim(), https: m.$('#ceHttps').checked });
     m.close();
-    if (await runJob(Promise.resolve(job), t('Saved'))) App.reload();
+    if (res && res.id) { if (await runJob(Promise.resolve(res), t('Saved'))) App.reload(); }
+    else { toast(t('Saved')); App.reload(); }
   });
 }
 
@@ -132,12 +150,15 @@ async function customApp() {
   const m = modal({
     title: t('Custom app'), icon: 'code', size: 'xl',
     body: `<p class="muted" style="margin-top:0">${t('Paste a Docker Compose file, like on Docker Hub or GitHub. Use ./data for files that should stay.')}</p>
-      <div class="grid g2">${field(t('Name'), '<input type="text" id="cuName" placeholder="myapp" autocapitalize="off">')}${field(t('Web port (optional)'), '<input type="number" id="cuPort" placeholder="8080">', t('For the Open button'))}</div>
-      ${field('compose.yml', `<textarea class="code" id="cuText" spellcheck="false">services:\n  app:\n    image: nginx:latest\n    ports:\n      - 8080:80\n    volumes:\n      - ./data:/usr/share/nginx/html\n    restart: unless-stopped\n</textarea>`)}`,
+      <div class="grid g2">${field(t('Name'), '<input type="text" id="cuName" placeholder="myapp" autocapitalize="off">', t('Lowercase letters, numbers, - and _'))}${field(t('Web port (optional)'), '<input type="number" id="cuPort" placeholder="8080">', t('For the Open button'))}</div>
+      ${sw('cuHttps', t('The app uses https'), t('Only when the app itself makes a secure page.'), false)}
+      ${field('compose.yml', `<textarea class="code" id="cuText" spellcheck="false">services:\n  app:\n    image: nginx:latest\n    ports:\n      - 8080:80\n    volumes:\n      - ./data:/usr/share/nginx/html\n    restart: unless-stopped\n</textarea>`)}
+      <details class="mt"><summary class="small" style="cursor:pointer">${t('Variables (.env file, optional)')}</summary>${field('', `<textarea class="code" id="cuEnv" spellcheck="false" style="min-height:120px" placeholder="PASSWORD=secret"></textarea>`, t('Use them in compose.yml as ${PASSWORD}.'))}</details>`,
     foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="cuOk">${t('Install')}</button>`
   });
+  codeTabs(m.$('#cuText'));
   m.$('#cuOk').onclick = () => busy(m.$('#cuOk'), async () => {
-    const job = await api('apps/install', { template: 'custom', name: m.$('#cuName').value.trim(), compose: m.$('#cuText').value, webPort: +m.$('#cuPort').value || 0 });
+    const job = await api('apps/install', { template: 'custom', name: m.$('#cuName').value.trim(), compose: m.$('#cuText').value, env: m.$('#cuEnv').value, https: m.$('#cuHttps').checked, webPort: +m.$('#cuPort').value || 0 });
     m.close(); location.hash = 'apps';
     if (await runJob(Promise.resolve(job), t('App installed'))) App.reload();
   });

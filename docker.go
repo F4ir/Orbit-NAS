@@ -243,6 +243,7 @@ type App struct {
 	Containers []Container `json:"containers"`
 	WebPort    int         `json:"webPort"`
 	WebPath    string      `json:"webPath"`
+	Scheme     string      `json:"scheme"`
 	Dir        string      `json:"dir"`
 	AutoUpdate bool        `json:"autoUpdate"`
 	Update     bool        `json:"update"`
@@ -275,13 +276,16 @@ func apiApps(w http.ResponseWriter, r *http.Request) {
 			var m appMeta
 			if b, err := os.ReadFile(filepath.Join(dir, ".app.json")); err == nil {
 				json.Unmarshal(b, &m)
-				a.Template, a.WebPort, a.WebPath, a.AutoUpdate = m.Template, m.WebPort, m.WebPath, m.AutoUpdate
+				a.Template, a.WebPort, a.WebPath, a.AutoUpdate, a.Scheme = m.Template, m.WebPort, m.WebPath, m.AutoUpdate, m.Scheme
 				if m.Title != "" {
 					a.Title = m.Title
 				}
 			}
 			if t := templateByID(a.Template); t != nil {
 				a.Icon, a.Color = t.Icon, t.Color
+				if a.Scheme == "" {
+					a.Scheme = t.Scheme
+				}
 			}
 			updMu.Lock()
 			a.Update = updApps[a.Name]
@@ -332,7 +336,9 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 		Name     string            `json:"name"`
 		Vars     map[string]string `json:"vars"`
 		Compose  string            `json:"compose"` // custom app
+		Env      string            `json:"env"`     // custom app: optional .env file
 		WebPort  int               `json:"webPort"`
+		HTTPS    bool              `json:"https"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -360,12 +366,16 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		meta.Template = "custom"
+		if req.HTTPS {
+			meta.Scheme = "https"
+		}
 	} else {
 		t := templateByID(req.Template)
 		if t == nil {
 			fail(w, 400, "unknown app")
 			return
 		}
+		meta.Scheme, meta.WebPath = t.Scheme, t.WebPath
 		vars := autoVars()
 		vars["APPDATA"] = filepath.Join(dir, "data")
 		vars["NAME"] = req.Name
@@ -452,9 +462,19 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 	os.Chown(filepath.Join(dir, "data"), uid, gid)
 	os.Chmod(filepath.Join(dir, "data"), 0775|os.ModeSetgid)
 	os.WriteFile(filepath.Join(dir, "compose.yml"), []byte(compose), 0644)
+	if strings.TrimSpace(req.Env) != "" {
+		os.WriteFile(filepath.Join(dir, ".env"), []byte(strings.TrimRight(req.Env, "\n")+"\n"), 0600)
+	}
+	cc := composeCmd()
+	if o, err := run(30*time.Second, cc[0], append(append([]string{}, cc[1:]...), "-p", req.Name, "-f", filepath.Join(dir, "compose.yml"), "config", "-q")...); err != nil {
+		// nothing was started yet: take back only what was just written (old app data stays)
+		os.Remove(filepath.Join(dir, "compose.yml"))
+		os.Remove(filepath.Join(dir, ".env"))
+		fail(w, 400, "compose file is not valid: "+lastLines(o, 4))
+		return
+	}
 	mb, _ := json.MarshalIndent(meta, "", "  ")
 	os.WriteFile(filepath.Join(dir, ".app.json"), mb, 0644)
-	cc := composeCmd()
 	j := startJobFunc("Install "+meta.Title, func(j *Job) error {
 		args := append(cc[1:], "-p", req.Name, "-f", filepath.Join(dir, "compose.yml"), "up", "-d", "--remove-orphans")
 		return j.execEnv(nil, dir, cc[0], args...)
@@ -559,17 +579,31 @@ func stopAllApps() {
 }
 
 func apiAppCompose(w http.ResponseWriter, r *http.Request) {
-	dir, err := appDir(r.URL.Query().Get("name"))
+	name := r.URL.Query().Get("name")
+	dir, err := appDir(name)
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "compose.yml"))
-	ok(w, map[string]string{"compose": string(b)})
+	env, _ := os.ReadFile(filepath.Join(dir, ".env"))
+	m := readAppMeta(name)
+	if t := templateByID(m.Template); t != nil && m.Scheme == "" {
+		m.Scheme = t.Scheme
+	}
+	ok(w, map[string]any{"compose": string(b), "env": string(env), "dir": dir,
+		"webPort": m.WebPort, "webPath": m.WebPath, "https": m.Scheme == "https"})
 }
 
 func apiAppComposeSave(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Name, Compose string }
+	var req struct {
+		Name    string  `json:"name"`
+		Compose string  `json:"compose"`
+		Env     *string `json:"env"`
+		WebPort *int    `json:"webPort"`
+		WebPath *string `json:"webPath"`
+		HTTPS   *bool   `json:"https"`
+	}
 	if !decode(w, r, &req) {
 		return
 	}
@@ -578,19 +612,74 @@ func apiAppComposeSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	f := filepath.Join(dir, "compose.yml")
+	// the Open button
+	m := readAppMeta(req.Name)
+	if req.WebPort != nil {
+		if *req.WebPort < 0 || *req.WebPort > 65535 {
+			fail(w, 400, "not a port number")
+			return
+		}
+		m.WebPort = *req.WebPort
+	}
+	if req.WebPath != nil {
+		p := strings.TrimSpace(*req.WebPath)
+		if p != "" && !strings.HasPrefix(p, "/") {
+			p = "/" + p
+		}
+		if hasCtl(p) || strings.ContainsAny(p, " \"'<>") {
+			fail(w, 400, "bad path")
+			return
+		}
+		m.WebPath = p
+	}
+	if req.HTTPS != nil {
+		m.Scheme = ""
+		if *req.HTTPS {
+			m.Scheme = "https"
+		} else if t := templateByID(m.Template); t != nil && t.Scheme == "https" {
+			m.Scheme = "http"
+		}
+	}
+	mb, _ := json.MarshalIndent(m, "", "  ")
+	os.WriteFile(appMetaPath(req.Name), mb, 0644)
+	f, ef := filepath.Join(dir, "compose.yml"), filepath.Join(dir, ".env")
 	old, _ := os.ReadFile(f)
+	oldEnv, hadEnv := os.ReadFile(ef)
+	if req.Compose == "" || (req.Compose == string(old) && (req.Env == nil || *req.Env == string(oldEnv))) {
+		ok(w, nil) // only the Open button changed
+		return
+	}
 	os.WriteFile(f+".bak", old, 0644)
 	os.WriteFile(f, []byte(req.Compose), 0644)
-	cc := composeCmd()
-	args := append(cc[1:], "-p", req.Name, "-f", f, "config", "-q")
-	if o, err := run(30*time.Second, cc[0], args...); err != nil {
+	if req.Env != nil {
+		if hadEnv == nil {
+			os.WriteFile(ef+".bak", oldEnv, 0600)
+		}
+		if strings.TrimSpace(*req.Env) == "" {
+			os.Remove(ef)
+		} else {
+			os.WriteFile(ef, []byte(strings.TrimRight(*req.Env, "\n")+"\n"), 0600)
+		}
+	}
+	undo := func() {
 		os.WriteFile(f, old, 0644)
+		if req.Env != nil {
+			if hadEnv == nil {
+				os.WriteFile(ef, oldEnv, 0600)
+			} else {
+				os.Remove(ef)
+			}
+		}
+	}
+	cc := composeCmd()
+	args := append(append([]string{}, cc[1:]...), "-p", req.Name, "-f", f, "config", "-q")
+	if o, err := run(30*time.Second, cc[0], args...); err != nil {
+		undo()
 		fail(w, 400, "compose file is not valid: "+lastLines(o, 4))
 		return
 	}
 	j := startJobFunc("Apply "+req.Name, func(j *Job) error {
-		a := append(cc[1:], "-p", req.Name, "-f", f, "up", "-d", "--remove-orphans")
+		a := append(append([]string{}, cc[1:]...), "-p", req.Name, "-f", f, "up", "-d", "--remove-orphans")
 		return j.execEnv(nil, dir, cc[0], a...)
 	})
 	ok(w, j)

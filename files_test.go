@@ -174,6 +174,24 @@ func TestFileManager(t *testing.T) {
 		t.Error("deleted link still works")
 	}
 
+	// edit a text file (config of an app), keeps its rights
+	os.WriteFile(pool+"/app.conf", []byte("a=1\n"), 0640)
+	if c, b := call(t, apiFilesSave, "POST", "/", map[string]string{"path": pool + "/app.conf", "content": "a=2\n"}); c != 200 {
+		t.Fatalf("save %d %s", c, b)
+	}
+	if b, _ := os.ReadFile(pool + "/app.conf"); string(b) != "a=2\n" {
+		t.Error("save wrong")
+	}
+	if st, _ := os.Stat(pool + "/app.conf"); st.Mode().Perm() != 0640 {
+		t.Errorf("rights changed: %v", st.Mode().Perm())
+	}
+	if c, _ := call(t, apiFilesSave, "POST", "/", map[string]string{"path": "/etc/x.conf", "content": "x"}); c == 200 {
+		t.Error("save outside accepted")
+	}
+	if c, _ := call(t, apiFilesSave, "POST", "/", map[string]string{"path": pool + "/link/x.conf", "content": "x"}); c == 200 || exists(outside+"/x.conf") {
+		t.Error("save through link accepted")
+	}
+
 	// delete
 	if c, _ := call(t, apiFilesDelete, "POST", "/", map[string]any{"paths": []string{pool}}); c == 200 || !exists(pool) {
 		t.Error("deleting a pool root accepted")

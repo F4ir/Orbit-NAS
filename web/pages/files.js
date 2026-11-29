@@ -1,6 +1,7 @@
 // File manager: browse, upload, download, move, share links (also over the internet via a tunnel). Everything under /mnt.
 
 const fileIcon = e => e.dir ? 'folder' : /\.(jpe?g|png|gif|webp|heic|bmp|svg)$/i.test(e.name) ? 'camera' : /\.(mp4|mkv|avi|mov|webm|mp3|flac|wav|m4a|ogg)$/i.test(e.name) ? 'play' : /\.(zip|rar|7z|tar|gz|iso)$/i.test(e.name) ? 'box' : 'logs';
+const canEdit = (n, size) => size < 2e6 && (/\.(txt|log|md|json|csv|ya?ml|conf|cfg|ini|env|toml|xml|properties|sh|py|js|css|html?|php|lua|rules|list)$/i.test(n) || /^(\.env|[A-Za-z]+file|[^.]+)$/.test(n));
 const canPreview = n => /\.(jpe?g|png|gif|webp|bmp|mp4|webm|mp3|wav|ogg|m4a|pdf|txt|log|md|json|csv)$/i.test(n);
 const dlUrl = (p, inline) => '/api/files/download?path=' + encodeURIComponent(p) + (inline ? '&inline=1' : '');
 
@@ -94,6 +95,7 @@ Pages.files = {
     const p = this.full(e.name);
     popMenu(btn, [
       !e.dir && canPreview(e.name) ? { icon: 'eye', label: t('Open'), run: () => this.open(e) } : null,
+      !e.dir && canEdit(e.name, e.size) ? { icon: 'code', label: t('Edit'), run: () => this.editText(e) } : null,
       { icon: 'download', label: e.dir ? t('Download as zip') : t('Download'), run: () => { location.href = dlUrl(p); } },
       { icon: 'external', label: t('Share link'), run: () => this.makeLink(p) },
       { icon: 'edit', label: t('Rename'), run: () => this.rename(e) },
@@ -103,9 +105,21 @@ Pages.files = {
       { icon: 'trash', label: t('Delete'), danger: true, run: () => this.del([p]) },
     ]);
   },
+  async editText(e) {
+    const p = this.full(e.name);
+    let txt;
+    try { const r = await fetch(dlUrl(p, true), { headers: { 'X-Nas': '1' } }); if (!r.ok) throw new Error(r.statusText); txt = await r.text(); } catch (x) { toast(x.message, 'bad'); return; }
+    const m = modal({ title: e.name, icon: 'code', size: 'xl',
+      body: `<div class="dim small mono" style="margin-bottom:8px">${esc(p)}</div><textarea class="code" id="feText" spellcheck="false" style="min-height:55vh">${esc(txt)}</textarea>
+        <p class="muted small">${t('Tip: restart the app after you change its config file.')}</p>`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="feOk">${t('Save')}</button>` });
+    const ta = m.$('#feText');
+    ta.onkeydown = ev => { if (ev.key === 'Tab') { ev.preventDefault(); const s = ta.selectionStart; ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(ta.selectionEnd); ta.selectionStart = ta.selectionEnd = s + 2; } if ((ev.ctrlKey || ev.metaKey) && ev.key === 's') { ev.preventDefault(); m.$('#feOk').click(); } };
+    m.$('#feOk').onclick = () => busy(m.$('#feOk'), async () => { await api('files/save', { path: p, content: ta.value }); toast(t('Saved')); m.close(); this.load(); });
+  },
   open(e) {
     const p = this.full(e.name);
-    if (!canPreview(e.name)) { location.href = dlUrl(p); return; }
+    if (!canPreview(e.name)) { if (canEdit(e.name, e.size)) return this.editText(e); location.href = dlUrl(p); return; }
     const u = dlUrl(p, true);
     let body;
     if (/\.(jpe?g|png|gif|webp|bmp)$/i.test(e.name)) body = `<img src="${u}" style="max-width:100%;max-height:70vh;display:block;margin:auto;border-radius:8px">`;

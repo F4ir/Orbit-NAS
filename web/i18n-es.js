@@ -459,3 +459,29 @@ Object.assign(I18N.es, {
 "Missing": "Falta",
 "Broken": "Averiado"
 });
+
+// 0.5.3: app settings
+Object.assign(I18N.es, {
+"App files": "Archivos de la app",
+"App settings": "Ajustes de la app",
+"Config files": "Archivos de config",
+"Empty = no Open button": "Vacío = sin botón Abrir",
+"Lowercase letters, numbers, - and _": "Minúsculas, números, - y _",
+"Most apps keep their own config files in their app folder. Open the folder to see and edit them.": "La mayoría de las apps guardan sus archivos de config en su carpeta. Abre la carpeta para verlos y editarlos.",
+"Only when the app itself makes a secure page.": "Solo si la app crea su propia página segura.",
+"Open app folder": "Abrir carpeta de la app",
+"Open button": "Botón Abrir",
+"Path (optional)": "Ruta (opcional)",
+"Proxy port (http)": "Puerto del proxy (http)",
+"Proxy port (https)": "Puerto del proxy (https)",
+"The app uses https": "La app usa https",
+"Tip: restart the app after you change its config file.": "Consejo: reinicia la app después de cambiar su archivo de config.",
+"Turn on when the page says \"plain HTTP request was sent to HTTPS port\".": "Actívalo si la página dice \"plain HTTP request was sent to HTTPS port\".",
+"Use them in compose.yml as ${PASSWORD}.": "Úsalas en compose.yml como ${PASSWORD}.",
+"Variables (.env file, optional)": "Variables (archivo .env, opcional)",
+"Variables for the compose file, one per line, like PASSWORD=secret. Use them in compose.yml as ${PASSWORD}.": "Variables para el archivo compose, una por línea, como PASSWORD=secreto. Úsalas en compose.yml como ${PASSWORD}.",
+"Where the Open button of this app goes.": "A dónde lleva el botón Abrir de esta app.",
+"file is too big to edit here": "archivo demasiado grande para editar aquí",
+"not a port number": "no es un número de puerto"
+});
+Object.assign(I18N.es, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "En la primera configuración de AdGuard, deja el puerto web en 3000 o esta página dejará de funcionar."});
