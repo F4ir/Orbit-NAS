@@ -158,9 +158,7 @@ Pages.power = {
       <div class="card"><h3><i data-i="power"></i>${t('Power')}</h3>
         <p class="muted" style="margin-top:0">${t('Running apps and file copies are stopped.')}</p>
         <div class="row"><button class="btn" id="pwReboot"><i data-i="restart"></i>${t('Restart')}</button><button class="btn danger" id="pwOff"><i data-i="power"></i>${t('Shut down')}</button></div></div>
-    </div>
-    <div class="card mt"><h3><i data-i="activity"></i>${t('Services')}</h3><div id="svBody"><div class="spinner sm"></div></div></div>
-    <div class="card mt"><h3><i data-i="logs"></i>${t('Logs')}<span class="right"><select id="lgUnit" style="height:32px;width:auto"><option value="">${t('Warnings and errors')}</option><option value="nasos">${BRAND}</option><option value="smbd">SMB</option><option value="nfs-server">NFS</option><option value="docker">Docker</option><option value="zfs-zed">ZFS</option><option value="smartmontools">${t('Disk health')}</option></select></span></h3><pre class="log" id="lgBody" style="max-height:420px"></pre></div>`);
+    </div>`);
     const loadUp = async refresh => {
       try {
         const u = await api('system/updates' + (refresh ? '?refresh=1' : ''));
@@ -197,6 +195,21 @@ Pages.power = {
     loadUp(false);
     $('#pwReboot').onclick = async () => { if (await confirmBox({ title: t('Restart'), text: t('The NAS restarts. This takes about a minute.'), ok: t('Restart') })) { await api('system/power', { action: 'reboot' }); this.down(t('Restarting...')); } };
     $('#pwOff').onclick = async () => { if (await confirmBox({ title: t('Shut down'), text: t('The NAS turns off. Turn it on again with the power button.'), ok: t('Shut down'), danger: true })) { await api('system/power', { action: 'shutdown' }); this.down(t('The NAS is turned off.')); } };
+  },
+  down(msg) {
+    App.authCard(`<h2>${msg}</h2><p class="sub">${t('This page reconnects by itself.')}</p><div class="spinner"></div>`);
+    let sawDown = false;
+    const wait = setInterval(async () => {
+      try { await api('hello', undefined, { noAuth: true }); if (sawDown) { clearInterval(wait); location.reload(); } }
+      catch (e) { sawDown = true; }
+    }, 3000);
+  }
+};
+
+Pages.logs = {
+  async show(el) {
+    render(el, `<div class="card"><h3><i data-i="activity"></i>${t('Services')}</h3><div id="svBody"><div class="spinner sm"></div></div></div>
+    <div class="card mt"><h3><i data-i="logs"></i>${t('Logs')}<span class="right"><select id="lgUnit" style="height:32px;width:auto"><option value="">${t('Warnings and errors')}</option><option value="nasos">${BRAND}</option><option value="smbd">SMB</option><option value="nfs-server">NFS</option><option value="docker">Docker</option><option value="zfs-zed">ZFS</option><option value="smartmontools">${t('Disk health')}</option></select></span></h3><pre class="log" id="lgBody" style="max-height:420px"></pre></div>`);
     const loadSv = async () => {
       const sv = await api('services');
       render($('#svBody'), sv.map(s => `<div class="list-item"><span class="dot ${s.active ? 'good' : ''}"></span><div class="main"><b>${esc(t(s.name))}</b><small class="mono">${esc(s.unit)}</small></div>
@@ -211,13 +224,5 @@ Pages.power = {
     loadSv().catch(e => $('#svBody').textContent = e.message);
     const loadLog = async () => { const l = await api('logs?unit=' + encodeURIComponent($('#lgUnit').value)); const p = $('#lgBody'); p.textContent = l.join('\n') || t('(empty)'); p.scrollTop = p.scrollHeight; };
     $('#lgUnit').onchange = loadLog; loadLog().catch(() => { });
-  },
-  down(msg) {
-    App.authCard(`<h2>${msg}</h2><p class="sub">${t('This page reconnects by itself.')}</p><div class="spinner"></div>`);
-    let sawDown = false;
-    const wait = setInterval(async () => {
-      try { await api('hello', undefined, { noAuth: true }); if (sawDown) { clearInterval(wait); location.reload(); } }
-      catch (e) { sawDown = true; }
-    }, 3000);
   }
 };

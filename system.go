@@ -325,6 +325,9 @@ func apiSystem(w http.ResponseWriter, r *http.Request) {
 	tz, _ := run(5*time.Second, "timedatectl", "show", "-p", "Timezone", "--value")
 	zones, _ := run(5*time.Second, "timedatectl", "list-timezones")
 	s := readState().Settings
+	if s.ShareToken != "" {
+		s.ShareToken = "set" // never send the secret to the browser
+	}
 	ok(w, map[string]any{
 		"hostname": hostname(), "timezone": tz, "timezones": strings.Split(zones, "\n"),
 		"settings": s, "version": Version, "os": osName(), "kernel": kernel(),

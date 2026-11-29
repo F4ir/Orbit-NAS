@@ -460,3 +460,27 @@ Object.assign(I18N.nl, {
 "Move files": "Bestanden verplaatsen",
 "Copy files": "Bestanden kopiëren"
 });
+
+// 0.5.1: share links over the internet
+Object.assign(I18N.nl, {
+"Click to copy.": "Klik om te kopiëren.",
+"Connecting... The first time Orbit downloads the tunnel program, this can take a minute.": "Verbinden... De eerste keer downloadt Orbit het tunnelprogramma, dat kan een minuut duren.",
+"In Cloudflare Zero Trust make a tunnel, then add a public hostname (for example files.yourdomain.com) with service http://localhost:8790. Paste the tunnel token here.": "Maak in Cloudflare Zero Trust een tunnel en voeg een public hostname toe (bijvoorbeeld files.jouwdomein.nl) met service http://localhost:8790. Plak hier de tunnel-token.",
+"Internet": "Internet",
+"Online at": "Online op",
+"Own domain: a fixed address with your Cloudflare tunnel": "Eigen domein: een vast adres met je Cloudflare-tunnel",
+"Quick: free, no account, the address changes after a restart": "Snel: gratis, geen account, het adres verandert na een herstart",
+"Saved. Leave empty to keep it.": "Opgeslagen. Laat leeg om hem te houden.",
+"Share links then also work outside your home. Orbit uses a free Cloudflare tunnel for this: no router settings needed, and only the share links can be reached. The Orbit web page itself stays private.": "Deellinks werken dan ook buiten je huis. Orbit gebruikt hiervoor een gratis Cloudflare-tunnel: je hoeft niks in je router te doen, en alleen de deellinks zijn bereikbaar. De Orbit-pagina zelf blijft privé.",
+"Share links work from the internet": "Deellinks werken via internet",
+"Share over the internet": "Delen via internet",
+"The internet address changes when the NAS restarts. Then copy the link again here.": "Het internetadres verandert als de NAS herstart. Kopieer de link dan hier opnieuw.",
+"This link only works in your own network.": "Deze link werkt alleen in je eigen netwerk.",
+"This link works from anywhere on the internet.": "Deze link werkt overal via internet.",
+"Tunnel token": "Tunnel-token",
+"Web address": "Webadres",
+"fill in the tunnel token and the address": "vul de tunnel-token en het adres in",
+"the tunnel stopped": "de tunnel is gestopt"
+});
+Object.assign(I18N.nl, {"Files & sharing": "Bestanden en delen", "Services & logs": "Diensten en logs"});
+Object.assign(I18N.nl, {"These links work from anywhere on the internet.": "Deze links werken overal via internet.", "These links only work in your own network.": "Deze links werken alleen in je eigen netwerk."});

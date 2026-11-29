@@ -1,22 +1,25 @@
 // ---------- app shell, routing, login, setup ----------
 const NAV = [
   { id: 'overview', icon: 'home', label: 'Overview' },
-  { group: 'Storage' },
+  { group: 'Files & sharing' },
   { id: 'files', icon: 'folder', label: 'Files' },
+  { id: 'shares', icon: 'share', label: 'Shares' },
+  { id: 'links', icon: 'external', label: 'Share links' },
+  { id: 'users', icon: 'users', label: 'Users' },
+  { group: 'Storage' },
   { id: 'storage', icon: 'pool', label: 'Pools & disks' },
   { id: 'datasets', icon: 'layers', label: 'Datasets' },
   { id: 'snapshots', icon: 'camera', label: 'Snapshots' },
-  { group: 'Sharing' },
-  { id: 'shares', icon: 'share', label: 'Shares' },
-  { id: 'users', icon: 'users', label: 'Users' },
   { group: 'Apps' },
   { id: 'apps', icon: 'box', label: 'My apps' },
   { id: 'store', icon: 'store', label: 'App store' },
+  { group: 'Virtual machines', vm: true },
   { id: 'vms', icon: 'monitor', label: 'Virtual machines' },
   { group: 'System' },
   { id: 'system', icon: 'settings', label: 'Settings' },
   { id: 'network', icon: 'network', label: 'Network' },
   { id: 'power', icon: 'power', label: 'Updates & power' },
+  { id: 'logs', icon: 'logs', label: 'Services & logs' },
 ];
 
 
@@ -119,7 +122,7 @@ const App = {
     $('#brandLogo').innerHTML = logoSVG(36);
     $('#hostName').textContent = this.hello.hostname;
     FEAT = Object.assign(FEAT, this.hello.features || {});
-    const navShow = n => !((n.id === 'datasets' || n.id === 'snapshots') && !FEAT.zfs) && !(n.id === 'vms' && !FEAT.vms);
+    const navShow = n => !((n.id === 'datasets' || n.id === 'snapshots') && !FEAT.zfs) && !((n.id === 'vms' || n.vm) && !FEAT.vms);
     const navLabel = n => n.id === 'storage' && !FEAT.disks ? 'Storage' : n.label;
     $('#nav').innerHTML = NAV.filter(navShow).map(n => n.group ? `<div class="nav-group">${t(n.group)}</div>`
       : `<a class="nav-item" href="#${n.id}" data-page="${n.id}"><i data-i="${n.icon}"></i><span>${t(navLabel(n))}</span>${n.id === 'power' && this.hello.update ? '<em>1</em>' : ''}${n.id === 'apps' && this.hello.appUpdates ? '<em>' + this.hello.appUpdates + '</em>' : ''}</a>`).join('');

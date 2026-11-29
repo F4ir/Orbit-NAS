@@ -185,3 +185,13 @@ func TestFileManager(t *testing.T) {
 		t.Error("outside file touched")
 	}
 }
+
+func TestQuickTunnelURL(t *testing.T) {
+	line := `2026-11-29T22:00:00Z INF |  https://quiet-river-1234.trycloudflare.com                                     |`
+	if got := quickURL(line); got != "https://quiet-river-1234.trycloudflare.com" {
+		t.Errorf("got %q", got)
+	}
+	if quickURL("POST https://api.trycloudflare.com/tunnel") != "" {
+		t.Error("api host taken as tunnel address")
+	}
+}

@@ -363,6 +363,8 @@ func registerAPI(mux *http.ServeMux) {
 	auth("POST /api/files/links", apiFilesLinkCreate)
 	auth("POST /api/files/links/delete", apiFilesLinkDelete)
 	open("GET /s/", publicLink)
+	auth("GET /api/files/online", apiShareOnline)
+	auth("POST /api/files/online", apiShareOnline)
 	auth("GET /api/vms", apiVMs)
 	auth("POST /api/vms/enable", apiVMEnable)
 	auth("POST /api/vms", apiVMCreate)

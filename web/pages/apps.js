@@ -39,7 +39,7 @@ Pages.apps = {
     const own = new Set(apps.map(a => a.name));
     const other = cs.filter(c => !own.has(c.project));
     const nUpd = apps.filter(a => a.update).length;
-    render(el, `${nUpd ? `<div class="alert good"><i data-i="sparkle"></i><div class="grow"><b>${nUpd} ${t(nUpd === 1 ? 'app has an update' : 'apps have an update')}</b></div><button class="btn sm primary" id="updAll"><i data-i="download"></i>${t('Update all')}</button></div>` : ''}${!info.running ? `<div class="alert bad"><i data-i="alert"></i><div class="grow">${t('Docker is not running.')}</div><a class="btn sm" href="#power">${t('Services')}</a></div>` : ''}
+    render(el, `${nUpd ? `<div class="alert good"><i data-i="sparkle"></i><div class="grow"><b>${nUpd} ${t(nUpd === 1 ? 'app has an update' : 'apps have an update')}</b></div><button class="btn sm primary" id="updAll"><i data-i="download"></i>${t('Update all')}</button></div>` : ''}${!info.running ? `<div class="alert bad"><i data-i="alert"></i><div class="grow">${t('Docker is not running.')}</div><a class="btn sm" href="#logs">${t('Services')}</a></div>` : ''}
       <div class="tabs"><button data-tab="apps" class="${this.tab === 'apps' ? 'on' : ''}"><i data-i="box"></i>${t('Apps')}<em>${apps.length}</em></button>
       <button data-tab="containers" class="${this.tab === 'containers' ? 'on' : ''}"><i data-i="layers"></i>${t('All containers')}<em>${cs.length}</em></button></div>
       <div id="apBody"></div>

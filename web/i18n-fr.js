@@ -400,3 +400,27 @@ Object.assign(I18N.fr, {
 "Move files": "Déplacer des fichiers",
 "Copy files": "Copier des fichiers"
 });
+
+// 0.5.1: share links over the internet
+Object.assign(I18N.fr, {
+"Click to copy.": "Cliquez pour copier.",
+"Connecting... The first time Orbit downloads the tunnel program, this can take a minute.": "Connexion... La première fois, Orbit télécharge le programme du tunnel, cela peut prendre une minute.",
+"In Cloudflare Zero Trust make a tunnel, then add a public hostname (for example files.yourdomain.com) with service http://localhost:8790. Paste the tunnel token here.": "Dans Cloudflare Zero Trust, créez un tunnel puis ajoutez un public hostname (par exemple files.votredomaine.fr) avec le service http://localhost:8790. Collez ici le jeton du tunnel.",
+"Internet": "Internet",
+"Online at": "En ligne sur",
+"Own domain: a fixed address with your Cloudflare tunnel": "Propre domaine : une adresse fixe avec votre tunnel Cloudflare",
+"Quick: free, no account, the address changes after a restart": "Rapide : gratuit, sans compte, l'adresse change après un redémarrage",
+"Saved. Leave empty to keep it.": "Enregistré. Laissez vide pour le garder.",
+"Share links then also work outside your home. Orbit uses a free Cloudflare tunnel for this: no router settings needed, and only the share links can be reached. The Orbit web page itself stays private.": "Les liens de partage marchent alors aussi hors de chez vous. Orbit utilise un tunnel Cloudflare gratuit : aucun réglage du routeur, et seuls les liens de partage sont accessibles. La page Orbit reste privée.",
+"Share links work from the internet": "Les liens de partage marchent depuis internet",
+"Share over the internet": "Partager via internet",
+"The internet address changes when the NAS restarts. Then copy the link again here.": "L'adresse internet change quand le NAS redémarre. Copiez alors le lien à nouveau ici.",
+"This link only works in your own network.": "Ce lien ne marche que dans votre réseau.",
+"This link works from anywhere on the internet.": "Ce lien marche partout sur internet.",
+"Tunnel token": "Jeton du tunnel",
+"Web address": "Adresse web",
+"fill in the tunnel token and the address": "remplissez le jeton du tunnel et l'adresse",
+"the tunnel stopped": "le tunnel s'est arrêté"
+});
+Object.assign(I18N.fr, {"Files & sharing": "Fichiers et partage", "Services & logs": "Services et journaux"});
+Object.assign(I18N.fr, {"These links work from anywhere on the internet.": "Ces liens marchent partout sur internet.", "These links only work in your own network.": "Ces liens ne marchent que dans votre réseau."});

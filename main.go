@@ -16,7 +16,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.5.0"
+	Version = "0.5.1"
 	dataDir = "/var/lib/nasos"
 )
 
@@ -98,6 +98,12 @@ func main() {
 	go snapshotLoop()
 	go updateLoop()
 	go appUpdateLoop()
+	if *dev && os.Getenv("ORBIT_FILES_ROOT") != "" {
+		filesRoot = os.Getenv("ORBIT_FILES_ROOT") // only for testing
+	}
+	go shareServer()
+	stopOldTunnels()
+	restartTunnel()
 
 	handler := securityHeaders(mux)
 	if *tlsAddr != "" {

@@ -1,4 +1,4 @@
-// File manager: browse, upload, download, move, share links. Everything under /mnt.
+// File manager: browse, upload, download, move, share links (also over the internet via a tunnel). Everything under /mnt.
 
 const fileIcon = e => e.dir ? 'folder' : /\.(jpe?g|png|gif|webp|heic|bmp|svg)$/i.test(e.name) ? 'camera' : /\.(mp4|mkv|avi|mov|webm|mp3|flac|wav|m4a|ogg)$/i.test(e.name) ? 'play' : /\.(zip|rar|7z|tar|gz|iso)$/i.test(e.name) ? 'box' : 'logs';
 const canPreview = n => /\.(jpe?g|png|gif|webp|bmp|mp4|webm|mp3|wav|ogg|m4a|pdf|txt|log|md|json|csv)$/i.test(n);
@@ -9,12 +9,10 @@ Pages.files = {
   async show(el) {
     const h = location.hash.split('/').slice(1).join('/');
     if (h) this.path = decodeURIComponent(h);
-    App.actions(`<button class="btn" id="fLinks"><i data-i="external"></i>${t('Links')}</button>
-      <button class="btn" id="fMk"><i data-i="plus"></i>${t('New folder')}</button>
+    App.actions(`<button class="btn" id="fMk"><i data-i="plus"></i>${t('New folder')}</button>
       <label class="btn primary" style="cursor:pointer"><i data-i="upload"></i>${t('Upload')}<input type="file" id="fUp" multiple hidden></label>`);
     $('#fMk').onclick = () => this.mkdir();
     $('#fUp').onchange = e => this.upload(e.target.files);
-    $('#fLinks').onclick = () => this.links();
     await this.load(el);
   },
   async load(el) {
@@ -155,6 +153,16 @@ Pages.files = {
     xhr.setRequestHeader('X-Nas', '1');
     xhr.send(fd);
   },
+  async online() {
+    try { return await api('files/online'); } catch (e) { return { on: false, status: 'off' }; }
+  },
+  // the link to send: over the internet when the tunnel is on, else the local address
+  linkFor(o, token) { return (o.status === 'online' && o.url ? o.url : location.origin) + '/s/' + token; },
+  netNote(o, many) {
+    if (o.status === 'online') return `<div class="alert good mt"><i data-i="globe"></i><div>${t(many ? 'These links work from anywhere on the internet.' : 'This link works from anywhere on the internet.')}${o.own ? '' : ' ' + t('The internet address changes when the NAS restarts. Then copy the link again here.')}</div></div>`;
+    if (o.on) return `<div class="alert warn mt"><i data-i="alert"></i><div>${o.status === 'error' ? esc(tErr(o.error || '')) : t('Connecting...')}</div></div>`;
+    return `<div class="alert info mt"><i data-i="info"></i><div class="grow">${t(many ? 'These links only work in your own network.' : 'This link only works in your own network.')}</div><button class="btn sm" data-net>${t('Share over the internet')}</button></div>`;
+  },
   makeLink(p) {
     const m = modal({
       title: t('Share link'), icon: 'external',
@@ -165,18 +173,61 @@ Pages.files = {
     });
     m.$('#lkOk').onclick = () => busy(m.$('#lkOk'), async () => {
       const l = await api('files/links', { path: p, days: +m.$('#lkDays').value });
-      const url = location.origin + '/s/' + l.token;
-      render(m.$('#lkOut'), `<div class="alert good"><i data-i="check"></i><div class="grow"><div class="copy mono" style="word-break:break-all">${esc(url)}</div><small class="dim">${t('Click to copy. Works for people in your network, or from outside if your NAS can be reached from the internet.')}</small></div></div>`);
+      const o = await this.online();
+      const url = this.linkFor(o, l.token);
+      render(m.$('#lkOut'), `<div class="alert good"><i data-i="check"></i><div class="grow"><div class="copy mono" style="word-break:break-all">${esc(url)}</div><small class="dim">${t('Click to copy.')}</small></div></div>${this.netNote(o)}`);
+      const nb = m.$('[data-net]'); if (nb) nb.onclick = () => { m.close(); this.netSettings(); };
+      m.$('#lkOk').hidden = true;
       copyText(url);
     });
   },
-  async links() {
+  async netSettings(onClose) {
+    const o = await this.online();
+    const m = modal({ title: t('Share over the internet'), icon: 'globe', size: 'lg', onClose,
+      body: `<p class="muted" style="margin-top:0">${t('Share links then also work outside your home. Orbit uses a free Cloudflare tunnel for this: no router settings needed, and only the share links can be reached. The Orbit web page itself stays private.')}</p>
+        <label class="switch"><input type="checkbox" id="onOn" ${o.on ? 'checked' : ''}><span class="sw"></span><span class="lbl"><b>${t('Share links work from the internet')}</b></span></label>
+        ${field(t('Address'), `<select id="onMode"><option value="quick">${t('Quick: free, no account, the address changes after a restart')}</option><option value="own" ${o.own ? 'selected' : ''}>${t('Own domain: a fixed address with your Cloudflare tunnel')}</option></select>`)}
+        <div id="onOwn" ${o.own ? '' : 'hidden'}>
+          <div class="alert info"><i data-i="info"></i><div>${t('In Cloudflare Zero Trust make a tunnel, then add a public hostname (for example files.yourdomain.com) with service http://localhost:8790. Paste the tunnel token here.')}</div></div>
+          ${field(t('Tunnel token'), `<input type="password" id="onTok" placeholder="${o.own ? t('Saved. Leave empty to keep it.') : 'eyJh...'}" autocomplete="off">`)}
+          ${field(t('Web address'), `<input type="text" id="onHost" value="${esc(o.host || '')}" placeholder="files.yourdomain.com">`)}
+        </div>
+        <div id="onStat"></div>`,
+      foot: `<button class="btn" data-close>${t('Close')}</button><button class="btn primary" id="onSave">${t('Save')}</button>` });
+    m.$('#onMode').onchange = () => { m.$('#onOwn').hidden = m.$('#onMode').value !== 'own'; };
+    let timer;
+    const show = s => {
+      const txt = !s.on ? '' : s.status === 'online' ? `<div class="alert good mt"><i data-i="check"></i><div>${t('Online at')} <b class="mono">${esc(s.url)}</b></div></div>`
+        : s.status === 'error' ? `<div class="alert bad mt"><i data-i="alert"></i><div>${esc(tErr(s.error || ''))}</div></div>`
+        : `<div class="alert info mt"><i data-i="clock"></i><div>${t('Connecting... The first time Orbit downloads the tunnel program, this can take a minute.')}</div></div>`;
+      render(m.$('#onStat'), txt);
+      clearTimeout(timer);
+      if (s.on && s.status !== 'online' && document.body.contains(m.$('#onStat'))) timer = setTimeout(async () => show(await this.online()), 2000);
+    };
+    show(o);
+    m.$('#onSave').onclick = () => busy(m.$('#onSave'), async () => {
+      const own = m.$('#onMode').value === 'own';
+      const s = await api('files/online', { on: m.$('#onOn').checked, own, token: own ? m.$('#onTok').value : null, host: own ? m.$('#onHost').value : '' });
+      toast(t('Saved')); show(s);
+    });
+  },
+};
+
+Pages.links = {
+  async show(el) {
+    App.actions(`<button class="btn" id="lkNet"><i data-i="globe"></i>${t('Internet')}</button>`);
+    const F = Pages.files, again = () => { if (App.page === 'links') App.reload(); };
+    $('#lkNet').onclick = () => F.netSettings(again);
     let ls = [];
     try { ls = await api('files/links'); } catch (e) { }
-    const m = modal({ title: t('Share links'), icon: 'external', size: 'lg',
-      body: ls.length ? ls.map((l, i) => `<div class="list-item"><div class="ic"><i data-i="external"></i></div><div class="main"><b>${esc(l.path.split('/').pop())}</b><small class="copy mono" data-copy="${esc(location.origin + '/s/' + l.token)}">${esc(location.origin)}/s/${esc(l.token.slice(0, 10))}…</small><small>${l.expires ? t('Valid until') + ' ' + fmtDate(l.expires) : t('Always valid')}</small></div><button class="icon-btn" data-x="${i}"><i data-i="trash"></i></button></div>`).join('')
-        : emptyState('external', t('No share links'), t('Make one with the menu of a file or folder.')),
-      foot: `<button class="btn" data-close>${t('Close')}</button>` });
-    m.$$('[data-x]').forEach(b => b.onclick = () => busy(b, async () => { await api('files/links/delete', { token: ls[b.dataset.x].token }); m.close(); this.links(); }));
+    const o = await F.online();
+    render(el, `${F.netNote(o, true).replace(' mt"', '"')}
+      <div class="card mt">${ls.length ? ls.map((l, i) => `<div class="list-item"><div class="ic"><i data-i="${l.path.endsWith('/') ? 'folder' : 'external'}"></i></div><div class="main"><b>${esc(l.path.split('/').pop())}</b><small class="dim">${esc(l.path)}</small><small class="copy mono" data-copy="${esc(F.linkFor(o, l.token))}">${esc(F.linkFor(o, l.token).split('/s/')[0])}/s/${esc(l.token.slice(0, 10))}…</small><small>${l.expires ? t('Valid until') + ' ' + fmtDate(l.expires) : t('Always valid')}</small></div>
+        <button class="btn sm" data-c="${i}"><i data-i="copy"></i>${t('Copy')}</button><button class="icon-btn" data-x="${i}" title="${t('Delete')}"><i data-i="trash"></i></button></div>`).join('')
+        : emptyState('external', t('No share links'), t('Make one with the menu of a file or folder.'), `<a class="btn" href="#files"><i data-i="folder"></i>${t('Files')}</a>`)}</div>`);
+    $$('[data-copy]', el).forEach(c => c.onclick = () => copyText(c.dataset.copy));
+    $$('[data-c]', el).forEach(b => b.onclick = () => copyText(F.linkFor(o, ls[b.dataset.c].token)));
+    $$('[data-x]', el).forEach(b => b.onclick = () => busy(b, async () => { await api('files/links/delete', { token: ls[b.dataset.x].token }); toast(t('Deleted')); App.reload(); }));
+    const nb = $('[data-net]', el); if (nb) nb.onclick = () => F.netSettings(again);
   },
 };
