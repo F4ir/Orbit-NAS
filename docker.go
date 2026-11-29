@@ -220,14 +220,17 @@ type App struct {
 	WebPort    int         `json:"webPort"`
 	WebPath    string      `json:"webPath"`
 	Dir        string      `json:"dir"`
+	AutoUpdate bool        `json:"autoUpdate"`
+	Update     bool        `json:"update"`
 }
 
 type appMeta struct {
-	Template string `json:"template"`
-	Title    string `json:"title"`
-	WebPort  int    `json:"webPort"`
-	WebPath  string `json:"webPath"`
-	Scheme   string `json:"scheme"`
+	Template   string `json:"template"`
+	Title      string `json:"title"`
+	WebPort    int    `json:"webPort"`
+	WebPath    string `json:"webPath"`
+	Scheme     string `json:"scheme"`
+	AutoUpdate bool   `json:"autoUpdate"`
 }
 
 func apiApps(w http.ResponseWriter, r *http.Request) {
@@ -248,7 +251,7 @@ func apiApps(w http.ResponseWriter, r *http.Request) {
 			var m appMeta
 			if b, err := os.ReadFile(filepath.Join(dir, ".app.json")); err == nil {
 				json.Unmarshal(b, &m)
-				a.Template, a.WebPort, a.WebPath = m.Template, m.WebPort, m.WebPath
+				a.Template, a.WebPort, a.WebPath, a.AutoUpdate = m.Template, m.WebPort, m.WebPath, m.AutoUpdate
 				if m.Title != "" {
 					a.Title = m.Title
 				}
@@ -256,6 +259,9 @@ func apiApps(w http.ResponseWriter, r *http.Request) {
 			if t := templateByID(a.Template); t != nil {
 				a.Icon, a.Color = t.Icon, t.Color
 			}
+			updMu.Lock()
+			a.Update = updApps[a.Name]
+			updMu.Unlock()
 			run, total := 0, 0
 			for _, c := range cs {
 				if c.Project == a.Name {
@@ -473,6 +479,8 @@ func apiAppAction(w http.ResponseWriter, r *http.Request) {
 	case "restart":
 		j = startJobFunc("Restart "+req.Name, func(j *Job) error { a := c("restart"); return j.execEnv(nil, dir, a[0], a[1:]...) })
 	case "update":
+		j = updateApp(req.Name)
+	case "update-old":
 		j = startJobFunc("Update "+req.Name, func(j *Job) error {
 			a := c("pull")
 			if err := j.execEnv(nil, dir, a[0], a[1:]...); err != nil {

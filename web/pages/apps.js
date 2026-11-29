@@ -30,14 +30,16 @@ async function needAppsPath() {
 Pages.apps = {
   tab: 'apps',
   async show(el) {
-    App.actions(`<button class="btn" id="aCustom"><i data-i="code"></i>${t('Custom app')}</button><a class="btn primary" href="#store"><i data-i="store"></i>${t('App store')}</a>`);
+    App.actions(`<button class="btn" id="aUpd"><i data-i="refresh"></i>${t('Check for updates')}</button><button class="btn" id="aCustom"><i data-i="code"></i>${t('Custom app')}</button><a class="btn primary" href="#store"><i data-i="store"></i>${t('App store')}</a>`);
     $('#aCustom').onclick = () => customApp();
+    $('#aUpd').onclick = () => busy($('#aUpd'), async () => { const u = await api('apps/updates?check=1'); toast(u.apps.length ? u.apps.length + ' ' + t('updates available') : t('All apps are up to date')); this.show(el); });
     let info, apps, cs;
     try { [info, apps, cs] = await Promise.all([api('docker'), api('apps'), api('containers')]); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
     this.apps = apps; this.cs = cs;
     const own = new Set(apps.map(a => a.name));
     const other = cs.filter(c => !own.has(c.project));
-    render(el, `${!info.running ? `<div class="alert bad"><i data-i="alert"></i><div class="grow">${t('Docker is not running.')}</div><a class="btn sm" href="#power">${t('Services')}</a></div>` : ''}
+    const nUpd = apps.filter(a => a.update).length;
+    render(el, `${nUpd ? `<div class="alert good"><i data-i="sparkle"></i><div class="grow"><b>${nUpd} ${t(nUpd === 1 ? 'app has an update' : 'apps have an update')}</b></div><button class="btn sm primary" id="updAll"><i data-i="download"></i>${t('Update all')}</button></div>` : ''}${!info.running ? `<div class="alert bad"><i data-i="alert"></i><div class="grow">${t('Docker is not running.')}</div><a class="btn sm" href="#power">${t('Services')}</a></div>` : ''}
       <div class="tabs"><button data-tab="apps" class="${this.tab === 'apps' ? 'on' : ''}"><i data-i="box"></i>${t('Apps')}<em>${apps.length}</em></button>
       <button data-tab="containers" class="${this.tab === 'containers' ? 'on' : ''}"><i data-i="layers"></i>${t('All containers')}<em>${cs.length}</em></button></div>
       <div id="apBody"></div>
@@ -55,11 +57,12 @@ Pages.apps = {
         render(body, `<div class="apps-grid">${apps.map((a, i) => {
           const st = a.state === 'running' ? `<span class="pill good"><span class="dot good"></span>${t('Running')}</span>` : a.state === 'partial' ? `<span class="pill warn"><span class="dot warn"></span>${t('Partly running')}</span>` : `<span class="pill"><span class="dot"></span>${t('Stopped')}</span>`;
           const url = appUrl(a);
-          return `<div class="app-card"><div class="app-top">${appIcon(a)}<div style="min-width:0;flex:1"><b>${esc(a.title)}</b><small>${a.containers ? a.containers.length : 0} ${t('containers')}${a.webPort ? ' · ' + t('port') + ' ' + a.webPort : ''}</small></div>${st}</div>
+          return `<div class="app-card"><div class="app-top">${appIcon(a)}<div style="min-width:0;flex:1"><b>${esc(a.title)}</b><small>${a.containers ? a.containers.length : 0} ${t('containers')}${a.webPort ? ' · ' + t('port') + ' ' + a.webPort : ''}${a.autoUpdate ? ' · ' + t('auto update') : ''}</small></div>${a.update ? `<span class="pill acc">${t('Update')}</span>` : st}</div>
             <div class="app-actions">
               ${url && a.state !== 'stopped' ? `<a class="btn sm primary" href="${esc(url)}" target="_blank" rel="noopener"><i data-i="external"></i>${t('Open')}</a>` : ''}
               ${a.state === 'stopped' ? `<button class="btn sm" data-a="start" data-n="${i}"><i data-i="play"></i>${t('Start')}</button>` : `<button class="btn sm" data-a="stop" data-n="${i}"><i data-i="stop"></i>${t('Stop')}</button>`}
               <button class="btn sm" data-a="restart" data-n="${i}" ${a.state === 'stopped' ? 'disabled' : ''}><i data-i="restart"></i></button>
+              ${a.update ? `<button class="btn sm" data-a="update" data-n="${i}"><i data-i="download"></i>${t('Update')}</button>` : ''}
               <span class="spacer"></span><button class="icon-btn" data-m="${i}"><i data-i="more"></i></button>
             </div></div>`;
         }).join('')}</div>`);
@@ -68,6 +71,7 @@ Pages.apps = {
           if (await runJob(api('apps/action', { name: a.name, action: b.dataset.a }))) App.reload();
         }));
         $$('[data-m]', body).forEach(b => b.onclick = () => this.appMenu(b, apps[b.dataset.m]));
+        const ua = $('#updAll'); if (ua) ua.onclick = () => busy(ua, async () => { const js = await api('apps/updates', {}); Jobs.show(); for (const j of js) await Jobs.watch(j); toast(t('Apps updated')); App.reload(); });
       }
     } else {
       render(body, cs.length ? `<div class="card" style="padding:8px 20px"><div class="table-wrap"><table class="table"><thead><tr><th>${t('Container')}</th><th>${t('Image')}</th><th>${t('Status')}</th><th>${t('Ports')}</th><th></th></tr></thead><tbody>
@@ -96,6 +100,7 @@ Pages.apps = {
   appMenu(btn, a) {
     popMenu(btn, [
       { icon: 'download', label: t('Update'), run: async () => { if (await runJob(api('apps/action', { name: a.name, action: 'update' }), t('App updated'))) App.reload(); } },
+      { icon: 'clock', label: a.autoUpdate ? t('Stop updating automatically') : t('Update automatically (at night)'), run: async () => { await api('apps/autoupdate', { name: a.name, on: !a.autoUpdate }); toast(t('Saved')); App.reload(); } },
       { icon: 'logs', label: t('Logs'), run: () => showLogs(a.title, () => api('apps/action', { name: a.name, action: 'logs' })) },
       { icon: 'code', label: t('Edit settings (compose)'), run: () => editCompose(a) },
       { icon: 'folder', label: t('Share app folder'), run: () => Pages.shares.edit(null, a.dir) },

@@ -15,7 +15,7 @@ import (
 // Virtual machines with KVM/QEMU through libvirt (virsh / virt-install).
 // Off by default: the admin turns it on, then the packages are installed.
 
-var vmPackages = []string{"qemu-system-x86", "qemu-utils", "libvirt-daemon-system", "libvirt-clients", "virtinst", "ovmf", "swtpm", "swtpm-tools"}
+var vmPackages = []string{"qemu-system-x86", "qemu-utils", "libvirt-daemon-system", "libvirt-clients", "virtinst", "ovmf", "swtpm", "swtpm-tools", "pciutils", "usbutils"}
 
 var reVMName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,40}$`)
 
@@ -272,9 +272,7 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "--noreboot")
 	}
 	j := startJobFunc("Create VM "+req.Name, func(j *Job) error {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			return err
-		}
+		makeVMDir(dir) // own ZFS dataset when on a pool, so the VM can have snapshots
 		if err := j.exec("virt-install", args...); err != nil {
 			return err
 		}

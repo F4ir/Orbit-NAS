@@ -256,15 +256,16 @@ func registerAPI(mux *http.ServeMux) {
 	open("GET /api/hello", func(w http.ResponseWriter, r *http.Request) {
 		s := readState()
 		ok(w, map[string]any{
-			"setup":    needsSetup(),
-			"user":     currentUser(r),
-			"version":  Version,
-			"hostname": hostname(),
-			"lang":     s.Settings.Lang,
-			"accent":   s.Settings.Accent,
-			"theme":    s.Settings.Theme,
-			"update":   currentUser(r) != "" && updateAvailable(),
-			"features": features(),
+			"setup":      needsSetup(),
+			"user":       currentUser(r),
+			"version":    Version,
+			"hostname":   hostname(),
+			"lang":       s.Settings.Lang,
+			"accent":     s.Settings.Accent,
+			"theme":      s.Settings.Theme,
+			"update":     currentUser(r) != "" && updateAvailable(),
+			"appUpdates": appUpdateCount(),
+			"features":   features(),
 		})
 	})
 	open("POST /api/setup", func(w http.ResponseWriter, r *http.Request) {
@@ -351,13 +352,32 @@ func registerAPI(mux *http.ServeMux) {
 	auth("GET /api/containers", apiContainers)
 	auth("POST /api/containers/action", apiContainerAction)
 	auth("GET /api/containers/logs", apiContainerLogs)
+	auth("GET /api/files", apiFilesList)
+	auth("GET /api/files/download", apiFilesDownload)
+	auth("POST /api/files/upload", apiFilesUpload)
+	auth("POST /api/files/mkdir", apiFilesMkdir)
+	auth("POST /api/files/rename", apiFilesRename)
+	auth("POST /api/files/move", apiFilesMove)
+	auth("POST /api/files/delete", apiFilesDelete)
+	auth("GET /api/files/links", apiFilesLinks)
+	auth("POST /api/files/links", apiFilesLinkCreate)
+	auth("POST /api/files/links/delete", apiFilesLinkDelete)
+	open("GET /s/", publicLink)
 	auth("GET /api/vms", apiVMs)
 	auth("POST /api/vms/enable", apiVMEnable)
 	auth("POST /api/vms", apiVMCreate)
 	auth("POST /api/vms/action", apiVMAction)
 	auth("GET /api/vms/console", apiVMConsole)
+	auth("GET /api/vms/snapshots", apiVMSnapshots)
+	auth("POST /api/vms/snapshots", apiVMSnapshotAction)
+	auth("POST /api/vms/clone", apiVMClone)
+	auth("GET /api/vms/devices", apiVMDevices)
+	auth("POST /api/vms/devices", apiVMDevice)
 	auth("GET /api/apps/catalog", apiCatalog)
 	auth("GET /api/apps", apiApps)
+	auth("GET /api/apps/updates", apiAppUpdates)
+	auth("POST /api/apps/updates", apiAppUpdateAll)
+	auth("POST /api/apps/autoupdate", apiAppAutoUpdate)
 	auth("POST /api/apps/install", apiAppInstall)
 	auth("POST /api/apps/action", apiAppAction)
 	auth("GET /api/apps/compose", apiAppCompose)

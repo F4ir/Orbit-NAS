@@ -16,7 +16,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.4.0"
+	Version = "0.5.0"
 	dataDir = "/var/lib/nasos"
 )
 
@@ -97,6 +97,7 @@ func main() {
 	go statsLoop()
 	go snapshotLoop()
 	go updateLoop()
+	go appUpdateLoop()
 
 	handler := securityHeaders(mux)
 	if *tlsAddr != "" {

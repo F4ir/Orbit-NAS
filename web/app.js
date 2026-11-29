@@ -2,6 +2,7 @@
 const NAV = [
   { id: 'overview', icon: 'home', label: 'Overview' },
   { group: 'Storage' },
+  { id: 'files', icon: 'folder', label: 'Files' },
   { id: 'storage', icon: 'pool', label: 'Pools & disks' },
   { id: 'datasets', icon: 'layers', label: 'Datasets' },
   { id: 'snapshots', icon: 'camera', label: 'Snapshots' },
@@ -121,7 +122,7 @@ const App = {
     const navShow = n => !((n.id === 'datasets' || n.id === 'snapshots') && !FEAT.zfs) && !(n.id === 'vms' && !FEAT.vms);
     const navLabel = n => n.id === 'storage' && !FEAT.disks ? 'Storage' : n.label;
     $('#nav').innerHTML = NAV.filter(navShow).map(n => n.group ? `<div class="nav-group">${t(n.group)}</div>`
-      : `<a class="nav-item" href="#${n.id}" data-page="${n.id}"><i data-i="${n.icon}"></i><span>${t(navLabel(n))}</span>${n.id === 'power' && this.hello.update ? '<em>1</em>' : ''}</a>`).join('');
+      : `<a class="nav-item" href="#${n.id}" data-page="${n.id}"><i data-i="${n.icon}"></i><span>${t(navLabel(n))}</span>${n.id === 'power' && this.hello.update ? '<em>1</em>' : ''}${n.id === 'apps' && this.hello.appUpdates ? '<em>' + this.hello.appUpdates + '</em>' : ''}</a>`).join('');
     $$('[data-t]').forEach(el => { el.dataset.src = el.dataset.src || el.textContent; el.textContent = t(el.dataset.src); });
     hydrateIcons(document);
     $('#logoutBtn').onclick = async () => { await api('logout', {}); location.hash = ''; location.reload(); };

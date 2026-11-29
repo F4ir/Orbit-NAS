@@ -76,6 +76,9 @@ Pages.vms = {
       !run ? { icon: 'edit', label: t('Processors and memory'), run: () => this.edit(v) } : null,
       cd ? { icon: 'disk', label: cd.source ? t('Eject ISO') : t('Insert ISO'), run: () => cd.source ? act('iso', t('ISO ejected'), { iso: '' }) : pickFile('/mnt', '.iso', p => act('iso', t('ISO inserted'), { iso: p })) } : null,
       { icon: 'clock', label: v.autostart ? t('Do not start with the NAS') : t('Start with the NAS'), run: () => act(v.autostart ? 'noautostart' : 'autostart') },
+      { icon: 'camera', label: t('Snapshots'), run: () => this.snapshots(v) },
+      { icon: 'copy', label: t('Clone'), disabled: run, run: () => this.clone(v) },
+      { icon: 'cpu', label: t('USB and PCI devices'), run: () => this.devices(v) },
       '-',
       { icon: 'trash', label: t('Delete VM'), danger: true, run: () => {
         const m = modal({
@@ -86,6 +89,54 @@ Pages.vms = {
         m.$('#vmDelOk').onclick = () => busy(m.$('#vmDelOk'), async () => { await api('vms/action', { name: v.name, action: 'delete', deleteDisks: m.$('#vmDelDisk').checked }); m.close(); toast(t('VM deleted')); App.reload(); });
       } },
     ]);
+  },
+
+  async snapshots(v) {
+    let r;
+    try { r = await api('vms/snapshots?name=' + encodeURIComponent(v.name)); } catch (e) { toast(e.message, 'bad'); return; }
+    const run = v.state === 'running';
+    const m = modal({ title: t('Snapshots') + ' · ' + v.name, icon: 'camera', size: 'lg',
+      body: !r.supported ? `<div class="alert info"><i data-i="info"></i><div>${t('Snapshots work when the VM is stored on a ZFS pool. New VMs on a pool get them automatically.')}</div></div>`
+        : `<p class="muted" style="margin-top:0">${t('A snapshot saves the whole VM (disk and settings). Going back needs the VM to be shut down.')}</p>
+          ${run ? `<div class="alert warn"><i data-i="alert"></i><div>${t('The VM is running. A snapshot now is like pulling the plug at that moment. Shut it down first for the safest snapshot.')}</div></div>` : ''}
+          ${r.snapshots.length ? r.snapshots.slice().reverse().map(s => `<div class="list-item"><div class="ic"><i data-i="camera"></i></div><div class="main"><b>${esc(s.snap)}</b><small>${fmtDate(s.created)} · ${fmtBytes(s.used)}</small></div>
+            <button class="btn sm" data-rb="${esc(s.snap)}" ${run ? 'disabled' : ''}><i data-i="undo"></i>${t('Go back')}</button><button class="icon-btn" data-del="${esc(s.snap)}"><i data-i="trash"></i></button></div>`).join('')
+            : `<div class="muted">${t('No snapshots yet')}</div>`}`,
+      foot: `<button class="btn" data-close>${t('Close')}</button>${r.supported ? `<button class="btn primary" id="vsTake"><i data-i="camera"></i>${t('Take snapshot')}</button>` : ''}` });
+    const act = (action, snap) => api('vms/snapshots', { name: v.name, action, snap });
+    const t2 = m.$('#vsTake'); if (t2) t2.onclick = () => busy(t2, async () => { await act('take', ''); toast(t('Snapshot taken')); m.close(); this.snapshots(v); });
+    m.$$('[data-rb]').forEach(b => b.onclick = async () => {
+      if (!(await confirmBox({ title: t('Go back to this snapshot'), text: t('The VM goes back to how it was at that moment. Everything after that is lost.'), ok: t('Go back'), danger: true }))) return;
+      try { await act('restore', b.dataset.rb); toast(t('Files restored')); m.close(); App.reload(); } catch (e) { toast(e.message, 'bad'); }
+    });
+    m.$$('[data-del]').forEach(b => b.onclick = () => busy(b, async () => { await act('delete', b.dataset.del); m.close(); this.snapshots(v); }));
+  },
+
+  clone(v) {
+    const m = modal({ title: t('Clone') + ' ' + v.name, icon: 'copy',
+      body: `<p class="muted" style="margin-top:0">${t('Makes a full copy of this VM with its own disk.')}</p>${field(t('Name of the copy'), `<input type="text" id="clName" value="${esc(v.name)}-2">`)}`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="clOk">${t('Clone')}</button>` });
+    m.$('#clOk').onclick = () => busy(m.$('#clOk'), async () => { const job = await api('vms/clone', { name: v.name, newName: m.$('#clName').value.trim() }); m.close(); if (await runJob(Promise.resolve(job), t('VM cloned'))) App.reload(); });
+  },
+
+  async devices(v) {
+    let r;
+    try { r = await api('vms/devices'); } catch (e) { toast(e.message, 'bad'); return; }
+    const usb = r.devices.filter(d => d.type === 'usb'), pci = r.devices.filter(d => d.type === 'pci');
+    const row = d => `<label class="switch"><input type="checkbox" data-dev="${esc(d.type)}|${esc(d.id)}" ${d.used === v.name ? 'checked' : ''} ${d.used && d.used !== v.name ? 'disabled' : ''}><span class="sw"></span><span class="lbl"><b>${esc(d.name)}</b><small class="mono">${esc(d.id)}${d.group ? ' · IOMMU ' + esc(d.group) : ''}${d.used && d.used !== v.name ? ' · ' + t('used by') + ' ' + esc(d.used) : ''}</small></span></label>`;
+    const m = modal({ title: t('USB and PCI devices') + ' · ' + v.name, icon: 'cpu', size: 'lg',
+      body: `<p class="muted" style="margin-top:0">${t('Give a device from the NAS to this VM, like a USB stick, a Zigbee dongle or a graphics card. While the VM has it, the NAS cannot use it.')}</p>
+        <b>USB</b>${usb.length ? usb.map(row).join('') : `<div class="muted small">${t('No USB devices found')}</div>`}
+        <hr class="sep"><b>PCI (${t('graphics card, sound, network, controllers')})</b>
+        ${!r.iommu ? `<div class="alert warn mt"><i data-i="alert"></i><div>${t('IOMMU is off. Turn on VT-d / AMD-Vi in the BIOS to give PCI devices to a VM.')}</div></div>` : ''}
+        ${pci.length ? pci.map(row).join('') : `<div class="muted small">${t('No devices found')}</div>`}
+        <div class="alert info mt"><i data-i="info"></i><div>${t('PCI devices can only be changed while the VM is shut down. A graphics card often needs extra steps in the VM. This is still beta.')}</div></div>`,
+      foot: `<button class="btn" data-close>${t('Close')}</button>` });
+    m.$$('[data-dev]').forEach(c => c.onchange = async () => {
+      const [type, id] = c.dataset.dev.split('|');
+      try { await api('vms/devices', { name: v.name, type, id, attach: c.checked }); toast(t('Saved')); }
+      catch (e) { c.checked = !c.checked; toast(e.message, 'bad'); }
+    });
   },
 
   edit(v) {

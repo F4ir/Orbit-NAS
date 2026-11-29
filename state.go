@@ -67,11 +67,12 @@ type Settings struct {
 }
 
 type State struct {
-	Admins    []Admin    `json:"admins"`
-	Shares    []Share    `json:"shares"`
-	Mounts    []Mount    `json:"mounts"`
-	SnapTasks []SnapTask `json:"snapTasks"`
-	Settings  Settings   `json:"settings"`
+	Admins    []Admin     `json:"admins"`
+	Shares    []Share     `json:"shares"`
+	Mounts    []Mount     `json:"mounts"`
+	SnapTasks []SnapTask  `json:"snapTasks"`
+	Links     []ShareLink `json:"links"`
+	Settings  Settings    `json:"settings"`
 }
 
 var (
