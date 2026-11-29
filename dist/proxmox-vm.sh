@@ -1,11 +1,11 @@
 #!/bin/bash
 # Orbit in a Proxmox VM (full version: ZFS, disks, NFS). Run on the Proxmox host as root:
-#   bash -c "$(curl -fsSL https://github.com/F4ir/orbit/releases/latest/download/proxmox-vm.sh)"
+#   bash -c "$(curl -fsSL https://github.com/F4ir/Orbit-NAS/releases/latest/download/proxmox-vm.sh)"
 # Every question has a default: just press Enter.
 # For scripts: set the answers as variables and YES=1.
 set -euo pipefail
 
-BASE="${ORBIT_BASE:-https://github.com/F4ir/orbit/releases/latest/download}"
+BASE="${ORBIT_BASE:-https://github.com/F4ir/Orbit-NAS/releases/latest/download}"
 IMG_URL="https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2"
 C='\033[1;35m'; G='\033[1;32m'; R='\033[1;31m'; D='\033[2m'; N='\033[0m'
 say()  { echo -e "${C}==>${N} $*"; }

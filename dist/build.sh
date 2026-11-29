@@ -3,7 +3,7 @@
 # Usage: dist/build.sh [version-override]
 set -e
 cd "$(dirname "$0")/.."
-REPO="${REPO:-F4ir/orbit}"
+REPO="${REPO:-F4ir/Orbit-NAS}"
 VERSION=${1:-$(grep -oP 'Version = "\K[^"]+' main.go)}
 NOTES=${NOTES:-}
 NOTES_NL=${NOTES_NL:-}

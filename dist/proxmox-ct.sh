@@ -1,12 +1,12 @@
 #!/bin/bash
 # Orbit in a Proxmox container (LXC). Run this on the Proxmox host as root:
-#   bash -c "$(curl -fsSL https://github.com/F4ir/orbit/releases/latest/download/proxmox-ct.sh)"
+#   bash -c "$(curl -fsSL https://github.com/F4ir/Orbit-NAS/releases/latest/download/proxmox-ct.sh)"
 # Every question has a default: just press Enter.
 # For scripts: set the answers as variables and YES=1, for example
 #   CTID=120 STORAGE=local-lvm DATA=new DATA_STORAGE=local-lvm DATA_SIZE=100 YES=1 bash proxmox-ct.sh
 set -euo pipefail
 
-BASE="${ORBIT_BASE:-https://github.com/F4ir/orbit/releases/latest/download}"
+BASE="${ORBIT_BASE:-https://github.com/F4ir/Orbit-NAS/releases/latest/download}"
 C='\033[1;35m'; G='\033[1;32m'; R='\033[1;31m'; D='\033[2m'; N='\033[0m'
 say()  { echo -e "${C}==>${N} $*"; }
 die()  { echo -e "${R}Error:${N} $*" >&2; exit 1; }

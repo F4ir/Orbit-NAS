@@ -1,4 +1,4 @@
-# Orbit
+# Orbit NAS
 
 A small, fast NAS system for your own computer, server, VM or Proxmox container.
 Think Unraid or TrueNAS, but light: one program of about 8 MB on top of Debian.
@@ -28,7 +28,7 @@ Pick what fits you. All three end the same way: open the address on the screen a
 
 ### 1. On a PC or server (USB stick)
 
-1. Download `orbit-<version>-amd64.iso` from the [latest release](https://github.com/F4ir/orbit/releases/latest).
+1. Download `orbit-<version>-amd64.iso` from the [latest release](https://github.com/F4ir/Orbit-NAS/releases/latest).
 2. Put it on a USB stick with [balenaEtcher](https://etcher.balena.io) or [Rufus](https://rufus.ie).
 3. Start the PC from the stick and choose **Install Orbit NAS**.
 4. Pick the disk for the system (a small SSD is perfect), confirm, and set a console password.
@@ -41,7 +41,7 @@ The installer only erases the disk you pick. Keep your data disks for the pools 
 Run this in the Proxmox shell. It asks a few questions (Enter = the suggested answer), makes the VM and installs Orbit:
 
 ```
-bash -c "$(curl -fsSL https://github.com/F4ir/orbit/releases/latest/download/proxmox-vm.sh)"
+bash -c "$(curl -fsSL https://github.com/F4ir/Orbit-NAS/releases/latest/download/proxmox-vm.sh)"
 ```
 
 You can give the VM real disks (best for ZFS) or virtual disks.
@@ -49,7 +49,7 @@ You can give the VM real disks (best for ZFS) or virtual disks.
 ### 3. In Proxmox: a container (light)
 
 ```
-bash -c "$(curl -fsSL https://github.com/F4ir/orbit/releases/latest/download/proxmox-ct.sh)"
+bash -c "$(curl -fsSL https://github.com/F4ir/Orbit-NAS/releases/latest/download/proxmox-ct.sh)"
 ```
 
 In a container Proxmox keeps the disks and ZFS, and Orbit shares your storage and runs apps. The script can make a new disk for your files or use a folder or ZFS dataset that is already on the host. NFS, disk health and snapshots are then done by Proxmox.
@@ -57,7 +57,7 @@ In a container Proxmox keeps the disks and ZFS, and Orbit shares your storage an
 ### Already have Debian 13?
 
 ```
-curl -fsSL https://github.com/F4ir/orbit/releases/latest/download/install.sh | sudo bash
+curl -fsSL https://github.com/F4ir/Orbit-NAS/releases/latest/download/install.sh | sudo bash
 ```
 
 ## Updates

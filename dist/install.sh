@@ -5,7 +5,7 @@
 set -euo pipefail
 
 # GitHub repository with the releases (change when the project has its final name)
-REPO="${REPO:-F4ir/orbit}"
+REPO="${REPO:-F4ir/Orbit-NAS}"
 BIN="${1:-}"
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 1; }
 [ "$(uname -m)" = x86_64 ] || { echo "only 64-bit PCs (x86_64) are supported for now"; exit 1; }

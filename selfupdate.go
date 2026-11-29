@@ -16,7 +16,7 @@ import (
 
 // Where new versions are published (GitHub release asset).
 // Can be changed for testing with the NASOS_UPDATE_URL environment variable.
-const defaultUpdateURL = "https://github.com/F4ir/orbit/releases/latest/download/latest.json"
+const defaultUpdateURL = "https://github.com/F4ir/Orbit-NAS/releases/latest/download/latest.json"
 
 const binPath = "/usr/local/bin/nasos"
 
