@@ -482,6 +482,21 @@ ${DRI}    restart: unless-stopped
       - ${PORT}:80
     restart: unless-stopped
 `},
+		{ID: "guacamole", Name: "Guacamole (remote desktop)", Category: "Tools", Icon: "apacheguacamole", Color: "#578b2e", Popular: true, WebVar: "PORT",
+			Desc: "Control other computers in your network from the browser, with VNC, Remote Desktop (RDP) or SSH.", DescNL: "Bedien andere computers in je netwerk vanuit de browser, met VNC, Remote Desktop (RDP) of SSH.",
+			Vars: []TVar{{Key: "PORT", Label: "Web port", Type: "port", Default: "8087", Help: "First login: guacadmin / guacadmin. Change it right away."}},
+			Compose: `services:
+  guacamole:
+    image: flcontainers/guacamole:latest
+    container_name: ${NAME}
+    environment:
+      - TZ=${TZ}
+    volumes:
+      - ${APPDATA}/config:/config
+    ports:
+      - ${PORT}:8080
+    restart: unless-stopped
+`},
 		// ---------- AI ----------
 		{ID: "openwebui", Name: "Open WebUI + Ollama", Category: "AI", Icon: "ollama", Color: "#111111", WebVar: "PORT",
 			Desc: "Your own AI chat that runs on your NAS. Needs a strong CPU or GPU and lots of memory.", DescNL: "Je eigen AI-chat die op je NAS draait. Vraagt een sterke processor of videokaart en veel geheugen.",

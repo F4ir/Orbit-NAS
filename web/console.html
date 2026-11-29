@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b10; color: #ececf3; font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 13px; }
+  #bar { height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #15151e; border-bottom: 1px solid #262633; }
+  #bar b { margin-right: auto; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b6b80; }
+  .dot.on { background: #34d399; }
+  button { font: inherit; color: #ececf3; background: #1b1b26; border: 1px solid #31313f; border-radius: 8px; padding: 6px 11px; cursor: pointer; }
+  button:hover { background: #232331; }
+  #screen { position: absolute; top: 43px; left: 0; right: 0; bottom: 0; }
+  #msg { position: absolute; inset: 43px 0 0 0; display: grid; place-items: center; color: #9a9aae; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="bar"><b><span class="dot" id="dot"></span><span id="title"></span></b>
+  <button id="cad">Ctrl+Alt+Del</button>
+  <button id="full"></button>
+  <button id="again"></button>
+</div>
+<div id="screen"></div>
+<div id="msg"></div>
+<script src="i18n.js"></script>
+<script src="i18n-de.js"></script>
+<script src="i18n-fr.js"></script>
+<script src="i18n-es.js"></script>
+<script type="module">
+import RFB from './novnc/core/rfb.js';
+const name = new URLSearchParams(location.search).get('vm') || '';
+fetch('/api/hello').then(r => r.json()).then(h => { setLang(h.lang || (navigator.language || 'en').slice(0, 2)); labels(); });
+const $ = id => document.getElementById(id);
+function labels() {
+  $('full').textContent = t('Full screen'); $('again').textContent = t('Reconnect');
+  document.title = name + ' - ' + t('Screen');
+}
+$('title').textContent = name; labels();
+let rfb;
+function connect() {
+  $('msg').textContent = t('Connecting...');
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/vms/console?name=' + encodeURIComponent(name);
+  rfb = new RFB($('screen'), url);
+  rfb.scaleViewport = true;
+  rfb.background = '#0b0b10';
+  rfb.addEventListener('connect', () => { $('msg').textContent = ''; $('dot').classList.add('on'); });
+  rfb.addEventListener('disconnect', () => { $('dot').classList.remove('on'); $('msg').textContent = t('The screen is closed. Is the VM running?'); });
+}
+$('cad').onclick = () => rfb && rfb.sendCtrlAltDel();
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+$('again').onclick = () => { try { rfb && rfb.disconnect(); } catch (e) { } connect(); };
+connect();
+</script>
+</body>
+</html>

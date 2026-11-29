@@ -1093,11 +1093,19 @@ func apiBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dirs := []string{}
+	files := []string{}
+	ext := strings.ToLower(r.URL.Query().Get("ext"))
 	for _, e := range ents {
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if e.IsDir() {
 			dirs = append(dirs, e.Name())
+		} else if ext != "" && strings.HasSuffix(strings.ToLower(e.Name()), ext) {
+			files = append(files, e.Name())
 		}
 	}
 	sort.Strings(dirs)
-	ok(w, map[string]any{"path": p, "dirs": dirs})
+	sort.Strings(files)
+	ok(w, map[string]any{"path": p, "dirs": dirs, "files": files})
 }

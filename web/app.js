@@ -11,6 +11,7 @@ const NAV = [
   { group: 'Apps' },
   { id: 'apps', icon: 'box', label: 'My apps' },
   { id: 'store', icon: 'store', label: 'App store' },
+  { id: 'vms', icon: 'monitor', label: 'Virtual machines' },
   { group: 'System' },
   { id: 'system', icon: 'settings', label: 'Settings' },
   { id: 'network', icon: 'network', label: 'Network' },
@@ -117,7 +118,7 @@ const App = {
     $('#brandLogo').innerHTML = logoSVG(36);
     $('#hostName').textContent = this.hello.hostname;
     FEAT = Object.assign(FEAT, this.hello.features || {});
-    const navShow = n => !((n.id === 'datasets' || n.id === 'snapshots') && !FEAT.zfs);
+    const navShow = n => !((n.id === 'datasets' || n.id === 'snapshots') && !FEAT.zfs) && !(n.id === 'vms' && !FEAT.vms);
     const navLabel = n => n.id === 'storage' && !FEAT.disks ? 'Storage' : n.label;
     $('#nav').innerHTML = NAV.filter(navShow).map(n => n.group ? `<div class="nav-group">${t(n.group)}</div>`
       : `<a class="nav-item" href="#${n.id}" data-page="${n.id}"><i data-i="${n.icon}"></i><span>${t(navLabel(n))}</span>${n.id === 'power' && this.hello.update ? '<em>1</em>' : ''}</a>`).join('');

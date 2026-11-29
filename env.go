@@ -23,6 +23,7 @@ type Features struct {
 	Network bool   `json:"network"` // may change IP settings
 	Docker  bool   `json:"docker"`
 	Power   bool   `json:"power"`
+	VMs     bool   `json:"vms"`
 }
 
 var (
@@ -70,6 +71,7 @@ func features() Features {
 	f.Network = !inCT
 	f.NFS = unitExists("nfs-server.service") && !inCT
 	f.Docker = unitExists("docker.service")
+	f.VMs = !inCT
 	featVal, featTime = &f, time.Now()
 	return f
 }

@@ -19,6 +19,8 @@ Orbit is still young. Use it for fun and test it before you trust it with your o
 - **Datasets and snapshots.** Size limits, compression, and automatic snapshots every hour, day or week. Go back to an older snapshot with one click.
 - **Shares for every computer.** SMB for Windows, macOS and Linux, NFS for Linux and media players. Per user read or write access, guest shares, a recycle bin and Time Machine for Macs. Your NAS shows up in Windows Explorer and the macOS Finder by itself.
 - **Apps.** An app store with Jellyfin, Plex, Immich, Nextcloud, Home Assistant, Vaultwarden and more. Or paste your own Docker Compose file.
+- **Virtual machines (beta).** Run Windows, Linux or other systems with KVM and see their screen right in the browser. Not in a container.
+- **Remote desktop.** Control other computers in your network from the browser with the Guacamole app (VNC, RDP, SSH).
 - **The basics.** Disk health (SMART), live charts, system updates, services, logs, network settings (with automatic undo if you lock yourself out) and restart or shut down.
 - **English, Dutch, German, French and Spanish.** Dark, light or automatic theme with 14 colours.
 

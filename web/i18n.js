@@ -25,8 +25,8 @@ function tJob(s) {
   if (LANG === 'en') return s;
   const map = [[/^Create pool (.+)$/, 'Create pool {x}'], [/^Install (.+)$/, 'Install {x}'], [/^Start (.+)$/, 'Start {x}'], [/^Stop (.+)$/, 'Stop {x}'],
     [/^Restart (.+)$/, 'Restart {x}'], [/^Update Orbit to (.+)$/, 'Update Orbit to {x}'], [/^Update (.+)$/, 'Update {x}'], [/^Remove (.+)$/, 'Remove {x}'],
-    [/^Apply (.+)$/, 'Apply {x}'], [/^Format (.+) as (.+)$/, 'Format {x} as {y}']];
-  if (s === 'Import pool' || s === 'System update') return t(s);
+    [/^Apply (.+)$/, 'Apply {x}'], [/^Create VM (.+)$/, 'Create VM {x}'], [/^Format (.+) as (.+)$/, 'Format {x} as {y}']];
+  if (s === 'Import pool' || s === 'System update' || s === 'Turn on virtual machines') return t(s);
   for (const [re, k] of map) { const m = s.match(re); if (m) return tf(k, m[1], m[2]); }
   return s;
 }
@@ -316,4 +316,70 @@ Object.assign(I18N.nl, {
 "Friends need it to join.": "Vrienden hebben het nodig om mee te doen.",
 "Make one at login.tailscale.com > Settings > Keys": "Maak er een op login.tailscale.com > Settings > Keys",
 "Cloudflare dashboard > Zero Trust > Networks > Tunnels": "Cloudflare-dashboard > Zero Trust > Networks > Tunnels"
+});
+// added in 0.4.0
+Object.assign(I18N.nl, {
+"Also delete its disk": "Ook de schijf verwijderen",
+"Choose a file": "Kies een bestand",
+"Create VM": "VM maken",
+"Create VM {x}": "VM {x} maken",
+"Delete VM": "VM verwijderen",
+"Disk (GB)": "Schijf (GB)",
+"Do not start with the NAS": "Niet starten met de NAS",
+"Eject ISO": "ISO uitwerpen",
+"Everything inside the VM is lost.": "Alles in de VM gaat verloren.",
+"First login: guacadmin / guacadmin. Change it right away.": "Eerste keer inloggen: guacadmin / guacadmin. Verander het meteen.",
+"Force off": "Geforceerd uitzetten",
+"ISO ejected": "ISO uitgeworpen",
+"ISO file": "ISO-bestand",
+"ISO inserted": "ISO geplaatst",
+"Insert ISO": "ISO plaatsen",
+"Like pulling the plug. Unsaved work in the VM is lost.": "Zoals de stekker eruit trekken. Niet-opgeslagen werk in de VM gaat verloren.",
+"Make your first VM. You need an ISO file of the system you want to install, for example Ubuntu or Windows.": "Maak je eerste VM. Je hebt een ISO-bestand nodig van het systeem dat je wilt installeren, bijvoorbeeld Ubuntu of Windows.",
+"Memory (GB)": "Geheugen (GB)",
+"Modern start-up. Leave on unless an old system needs BIOS.": "Moderne opstartmanier. Laat aan, tenzij een oud systeem BIOS nodig heeft.",
+"New VM": "Nieuwe VM",
+"No VMs yet": "Nog geen VM's",
+"Not available in a container": "Niet beschikbaar in een container",
+"Other": "Anders",
+"Own address in your network": "Eigen adres in je netwerk",
+"Paused": "Gepauzeerd",
+"Processors": "Processoren",
+"Processors and memory": "Processoren en geheugen",
+"Put ISO files in a share first, then pick them here.": "Zet ISO-bestanden eerst in een gedeelde map en kies ze dan hier.",
+"Run Windows, Linux or other systems on your NAS. You see their screen right here in the browser. This installs about 300 MB of extra software.": "Draai Windows, Linux of andere systemen op je NAS. Je ziet hun scherm hier in de browser. Dit installeert ongeveer 300 MB extra software.",
+"Screen": "Scherm",
+"Start right away": "Meteen starten",
+"Start with the NAS": "Starten met de NAS",
+"Starts with the NAS": "Start mee met de NAS",
+"The VM is turned off and removed.": "De VM wordt uitgezet en verwijderd.",
+"The screen opens so you can install the system.": "Het scherm gaat open zodat je het systeem kunt installeren.",
+"This NAS has": "Deze NAS heeft",
+"This processor does not offer virtualization (KVM). Turn on VT-x / AMD-V in the BIOS. In a Proxmox VM, set the CPU type to \"host\".": "Deze processor biedt geen virtualisatie (KVM). Zet VT-x / AMD-V aan in het BIOS. In een Proxmox-VM: zet het CPU-type op \"host\".",
+"Through the NAS (simple)": "Via de NAS (simpel)",
+"Tip: \"Shut down\" asks the system inside the VM to turn off. If it does not react, use \"Force off\" in the menu.": "Tip: \"Uitzetten\" vraagt het systeem in de VM om uit te gaan. Reageert het niet, gebruik dan \"Geforceerd uitzetten\" in het menu.",
+"Turn on virtual machines": "Virtuele machines aanzetten",
+"VM created": "VM gemaakt",
+"VM deleted": "VM verwijderd",
+"Virtual machines": "Virtuele machines",
+"Virtual machines are on": "Virtuele machines staan aan",
+"Virtual machines need direct access to the processor. Make them in Proxmox instead.": "Virtuele machines hebben directe toegang tot de processor nodig. Maak ze in Proxmox.",
+"Where the disk is stored": "Waar de schijf wordt opgeslagen",
+"With an own address other computers can reach the VM. The NAS itself then cannot.": "Met een eigen adres kunnen andere computers bij de VM. De NAS zelf dan niet.",
+"a VM with this name exists": "Er is al een VM met deze naam",
+"bad request": "Ongeldig verzoek",
+"check processors and memory": "Controleer processoren en geheugen",
+"check processors, memory and disk size": "Controleer processoren, geheugen en schijfgrootte",
+"choose an .iso file under /mnt": "Kies een .iso-bestand in /mnt",
+"cores": "kernen",
+"name: letters, numbers, - and _": "Naam: letters, cijfers, - en _",
+"the ISO file was not found": "Het ISO-bestand is niet gevonden",
+"the VM is not running": "De VM draait niet",
+"this VM has no CD drive": "Deze VM heeft geen cd-station",
+"turn on virtual machines first": "Zet eerst virtuele machines aan",
+"virtual machines do not work in a container": "Virtuele machines werken niet in een container",
+"Full screen": "Volledig scherm",
+"Reconnect": "Opnieuw verbinden",
+"Connecting...": "Verbinden...",
+"The screen is closed. Is the VM running?": "Het scherm is gesloten. Draait de VM?"
 });
