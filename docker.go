@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -201,7 +202,30 @@ var reApp = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,30}$`)
 func appsPath() (string, error) {
 	p := readState().Settings.AppsPath
 	if p == "" {
-		return "", fmt.Errorf("choose a folder for apps first (Apps > Settings)")
+		// pick one by itself: the storage under /mnt with the most free space
+		best, free := "", uint64(0)
+		ents, _ := os.ReadDir("/mnt")
+		for _, e := range ents {
+			d := "/mnt/" + e.Name()
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || !onDataDisk(d) {
+				continue
+			}
+			var st syscall.Statfs_t
+			if syscall.Statfs(d, &st) == nil && st.Bavail*uint64(st.Bsize) > free {
+				best, free = d, st.Bavail*uint64(st.Bsize)
+			}
+		}
+		if best == "" {
+			return "", fmt.Errorf("make a pool or connect storage first, apps need a place for their data")
+		}
+		if !poolExists(strings.TrimPrefix(best, "/mnt/")) {
+			best += "/apps" // a pool gets its own dataset "apps" instead
+		}
+		np, err := setAppsPath(best)
+		if err != nil {
+			return "", err
+		}
+		p = np
 	}
 	if _, err := os.Stat(p); err != nil {
 		return "", fmt.Errorf("apps folder %s is not available", p)
@@ -579,10 +603,25 @@ func apiDockerSettings(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	p := filepath.Clean(req.AppsPath)
-	if !strings.HasPrefix(p, "/mnt/") {
-		fail(w, 400, "choose a folder on a pool (under /mnt)")
+	var p string
+	var err error
+	if strings.TrimSpace(req.AppsPath) == "" {
+		p, err = appsPath() // choose one by itself
+	} else {
+		p, err = setAppsPath(req.AppsPath)
+	}
+	if err != nil {
+		fail(w, 400, err.Error())
 		return
+	}
+	ok(w, map[string]string{"appsPath": p})
+}
+
+// setAppsPath checks and saves the folder where apps keep their data.
+func setAppsPath(in string) (string, error) {
+	p := filepath.Clean(in)
+	if !strings.HasPrefix(p, "/mnt/") {
+		return "", fmt.Errorf("choose a folder on a pool (under /mnt)")
 	}
 	// if the path is a pool root, use a dataset "apps" so snapshots are separate
 	parts := strings.Split(strings.TrimPrefix(p, "/mnt/"), "/")
@@ -591,13 +630,12 @@ func apiDockerSettings(w http.ResponseWriter, r *http.Request) {
 		p = "/mnt/" + parts[0] + "/apps"
 	}
 	if _, err := os.Stat(p); err != nil && !onDataDisk(p) {
-		fail(w, 400, "this folder would be on the system disk, is the pool connected?")
-		return
+		return "", fmt.Errorf("this folder would be on the system disk, is the pool connected?")
 	}
 	if err := os.MkdirAll(p, 0775); err != nil {
-		fail(w, 400, err.Error())
-		return
+		return "", err
 	}
+	giveToShares(p, true)
 	withState(func(s *State) error { s.Settings.AppsPath = p; return nil })
-	ok(w, map[string]string{"appsPath": p})
+	return p, nil
 }

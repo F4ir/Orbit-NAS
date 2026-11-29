@@ -105,7 +105,7 @@ Pages.storage = {
       const resilver = /resilver/.test(scan) && scrubbing;
       return `<div class="card">
         <div class="pool-head"><div class="ic"><i data-i="pool"></i></div>
-          <div style="flex:1;min-width:0"><div class="row"><h3>${esc(p.name)}</h3>${healthPill(p.health)}</div><div class="muted small">${esc(p.layout)} · ${esc(p.mount)}</div></div>
+          <div style="flex:1;min-width:0"><div class="row"><h3>${esc(p.name)}</h3>${healthPill(p.health)}</div><div class="muted small">${esc(protectText(p))} · <span class="mono">${esc(p.mount)}</span></div></div>
           <button class="btn sm" data-scrub="${i}" ${scrubbing ? 'disabled' : ''}><i data-i="scrub"></i>${t('Check data')}</button>
           <button class="btn sm" data-add="${i}"><i data-i="plus"></i>${t('Add disks')}</button>
           <button class="icon-btn" data-more="${i}"><i data-i="more"></i></button></div>
@@ -113,8 +113,7 @@ Pages.storage = {
           <div><b>${fmtBytes(p.used)}</b><span>${t('Used')}</span></div>
           <div><b>${fmtBytes(p.avail)}</b><span>${t('Free')}</span></div>
           <div><b>${fmtBytes(total)}</b><span>${t('Usable')}</span></div>
-          <div><b>${esc(p.ratio || '1.00x')}</b><span>${t('Compression')} (${esc(p.compress)})</span></div>
-          <div><b>${p.frag}%</b><span>${t('Fragmentation')}</span></div>
+          ${parseFloat(p.ratio) > 1.01 ? `<div><b>${Math.round((1 - 1 / parseFloat(p.ratio)) * 100)}%</b><span>${t('Saved by compression')}</span></div>` : ''}
         </div>
         ${usageBar(p.used, total, 'lg')}
         ${p.status ? `<div class="alert warn mt"><i data-i="alert"></i><div class="grow">${esc(p.status)}${p.action ? `<div class="dim small" style="margin-top:4px">${esc(p.action)}</div>` : ''}</div></div>` : ''}
@@ -138,9 +137,9 @@ Pages.storage = {
       const disk = this.disks.find(d => d.name === v.disk);
       return `<div class="vrow ${child ? 'child' : isDisk ? '' : 'group'}">
         <span class="dot ${k}"></span>
-        <span class="nm">${isDisk ? `<i data-i="disk" style="width:14px;height:14px;vertical-align:-2px;color:var(--muted)"></i> ${esc(v.disk || '')} <span class="dim">${esc(v.name)}</span>` : esc(groupName(v.name))}</span>
+        <span class="nm" title="${esc(v.name)}">${isDisk ? `<i data-i="disk" style="width:14px;height:14px;vertical-align:-2px;color:var(--muted)"></i> ${esc(v.disk || v.name)} <span class="dim">${esc(disk && disk.model ? disk.model : (v.disk ? v.name : ''))}</span>` : esc(groupName(v.name, p))}</span>
         ${disk ? `<span class="dim small">${fmtBytes(disk.size)}</span>` : ''}
-        <span class="err-n ${errs ? 'bad-t' : ''}">${v.read !== undefined && v.read !== '' ? `${t('errors')} ${v.read}/${v.write}/${v.cksum}` : ''}</span>
+        <span class="err-n bad-t">${errs ? `${[v.read, v.write, v.cksum].reduce((a, x) => a + (parseInt(x) || 0), 0) || '!'} ${t('errors')}` : ''}</span>
         <span class="pill ${k}" style="min-width:76px;justify-content:center">${esc(tState(st))}</span>
         ${v.note ? `<span class="warn-t small">${esc(v.note)}</span>` : ''}
         ${isDisk ? `<button class="icon-btn" data-pool="${pi}" data-dev="${esc(v.path || v.name)}" data-kind="${kind}"><i data-i="more"></i></button>` : '<span style="width:34px"></span>'}
@@ -240,16 +239,17 @@ Pages.storage = {
       const cnt = n();
       // suggest layout
       const per = Math.max(1, Math.floor(cnt / st.groups));
-      if (!st.layout || LAYOUTS.find(l => l.id === st.layout).min > per) {
-        st.layout = cnt >= 6 ? 'raidz2' : cnt >= 3 ? 'raidz1' : cnt === 2 ? 'mirror' : 'stripe';
+      const rec = cnt >= 6 ? 'raidz2' : cnt >= 3 ? 'raidz1' : cnt === 2 ? 'mirror' : 'stripe';
+      if (!st.picked || !st.layout || LAYOUTS.find(l => l.id === st.layout).min > per) {
+        st.layout = rec;
         if (st.groups > 1 && LAYOUTS.find(l => l.id === st.layout).min > per) st.groups = 1;
       }
       m.$('#cpLayouts').innerHTML = LAYOUTS.map(l => {
         const okL = cnt >= l.min || (cnt === 0 && l.id === 'stripe');
         const name = l.id === 'stripe' && cnt === 1 ? t('Single disk') : l.name;
-        return `<div class="layout-opt ${st.layout === l.id ? 'on' : ''} ${okL ? '' : 'off'}" data-l="${l.id}"><b>${name}</b><small>${t(l.desc)}</small>${okL ? '' : `<small class="dim" style="margin-top:4px">${t('Needs')} ${l.min}+ ${t('disks')}</small>`}</div>`;
+        return `<div class="layout-opt ${st.layout === l.id ? 'on' : ''} ${okL ? '' : 'off'}" data-l="${l.id}"><b>${name}${l.id === rec && cnt > 1 ? `<em class="rec">${t('Recommended')}</em>` : ''}</b><small>${t(l.desc)}</small>${okL ? '' : `<small class="dim" style="margin-top:4px">${t('Needs')} ${l.min}+ ${t('disks')}</small>`}</div>`;
       }).join('');
-      m.$$('.layout-opt').forEach(o => o.onclick = () => { if (o.classList.contains('off')) return; st.layout = o.dataset.l; st.groups = 1; update(); });
+      m.$$('.layout-opt').forEach(o => o.onclick = () => { if (o.classList.contains('off')) return; st.layout = o.dataset.l; st.picked = true; st.groups = 1; update(); });
       // groups (multiple vdevs)
       const lay = LAYOUTS.find(l => l.id === st.layout);
       const opts = [];
@@ -447,9 +447,27 @@ Pages.storage = {
 function diskOpt(d, i) {
   return `<div class="disk-opt" data-i="${i}"><i data-i="${diskIcon(d)}" class="ic"></i><div style="min-width:0"><b>${esc(d.name)} · ${fmtBytes(d.size)}</b><small>${esc(d.model || diskType(d))}${d.fs ? ' · ' + esc(d.fs) : ''}</small></div><span class="chk"></span></div>`;
 }
-function groupName(n) {
+function groupName(n, p) {
   const k = n.split('-')[0];
-  return ({ logs: t('Write log'), cache: t('Read cache'), spares: t('Spares'), special: t('Special'), dedup: 'Dedup' }[k]) || n.replace(/^(mirror|raidz\d)-(\d+)$/, (a, b, c) => `${b === 'mirror' ? 'Mirror' : b.toUpperCase()} ${+c + 1}`);
+  const special = { logs: t('Write log'), cache: t('Read cache'), spares: t('Spares'), special: t('Special'), dedup: 'Dedup' }[k];
+  if (special) return special;
+  const m = n.match(/^(mirror|raidz(\d))-(\d+)$/);
+  if (!m) return n;
+  const groups = p ? p.tree.filter(v => /^(mirror|raidz\d)-/.test(v.name)).length : 1;
+  const v = p && p.tree.find(x => x.name === n);
+  const may = m[1] === 'mirror' ? (v && v.children ? v.children.length - 1 : 1) : +m[2];
+  return `${m[1] === 'mirror' ? t('Mirror') : m[1].toUpperCase()}${groups > 1 ? ' ' + (+m[3] + 1) : ''} · ${may} ${t(may === 1 ? 'disk may break' : 'disks may break')}`;
+}
+// "raidz1 (4)" -> "RAIDZ1, 4 disks", "2 x mirror (2)" -> "2 × Mirror, 2 disks"
+function protectText(p) {
+  const L = p.layout || '';
+  if (L === 'single disk') return t('Single disk, no protection');
+  return L.split(' + ').map(part => {
+    const m = part.match(/^(?:(\d+) x )?(\w+) \((\d+)\)$/);
+    if (!m) return part;
+    const name = { stripe: t('No protection'), mirror: t('Mirror') }[m[2]] || m[2].toUpperCase();
+    return (m[1] ? m[1] + ' × ' : '') + `${name}, ${m[3]} ${t(+m[3] === 1 ? 'disk' : 'disks')}`;
+  }).join(' + ');
 }
 
 // ---------- datasets ----------

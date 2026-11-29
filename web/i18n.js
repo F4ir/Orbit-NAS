@@ -38,15 +38,19 @@ function tAlert(s) {
   if ((m = s.match(/^Disk (.+) reports SMART errors$/))) return tf('Disk {x} reports SMART errors', m[1]);
   return s;
 }
-function tState(s) { return LANG === 'en' ? s : t(s); }
+const STATE_EN = { ONLINE: 'OK', DEGRADED: 'Degraded', FAULTED: 'Broken', OFFLINE: 'Offline', UNAVAIL: 'Missing', REMOVED: 'Removed', AVAIL: 'Ready', INUSE: 'In use', SUSPENDED: 'Stopped' };
+function tState(s) { return s === 'ONLINE' ? t('OK') : LANG === 'en' ? (STATE_EN[s] || s) : t(s); }
+// turns the ZFS scan line into plain words
 function tScan(s) {
-  if (LANG !== 'nl') return s;
-  return s.replace(/^scrub repaired (\S+) in (\S+) with (\d+) errors on (.+)$/, 'Laatste controle $4: $1 hersteld, $3 fouten, duurde $2')
-    .replace(/^scrub in progress since (.+?)\s/, 'Controle bezig sinds $1 ')
-    .replace(/^resilver in progress since (.+?)\s/, 'Herstel bezig sinds $1 ')
-    .replace(/^resilvered (\S+) in (\S+) with (\d+) errors on (.+)$/, 'Herstel klaar $4: $1 gekopieerd, $3 fouten')
-    .replace(/^scrub canceled on (.+)$/, 'Controle gestopt op $1')
-    .replace(/done, (.+) to go/, 'klaar, nog $1');
+  const day = d => { const x = Date.parse(d.replace(/^\w+ /, '')); return isNaN(x) ? d : fmtDate(x / 1000); };
+  const left = s.match(/([\d.]+%) done(?:, (\S+) to go)?/);
+  let m;
+  if (/^scrub in progress/.test(s)) return left ? tf('Checking all data: {x} done, about {y} left', left[1], left[2] || '?') : t('Checking all data...');
+  if (/^resilver in progress/.test(s)) return left ? tf('Repairing: copying data to the new disk, {x} done, about {y} left', left[1], left[2] || '?') : t('Repairing...');
+  if ((m = s.match(/^scrub repaired (\S+) in (\S+) with (\d+) errors on (.+)$/))) return m[3] === '0' ? tf('Last data check: {x}. No problems found.', day(m[4])) : tf('Last data check: {x}. {y} problems found.', day(m[4]), m[3]);
+  if ((m = s.match(/^resilvered (\S+) in (\S+) with (\d+) errors on (.+)$/))) return m[3] === '0' ? tf('Last repair: {x}. Finished without problems.', day(m[4])) : tf('Last repair: {x}. {y} problems found.', day(m[4]), m[3]);
+  if ((m = s.match(/^scrub canceled on (.+)$/))) return tf('Data check stopped on {x}', day(m[1]));
+  return s;
 }
 
 const I18N = {};
@@ -484,3 +488,38 @@ Object.assign(I18N.nl, {
 });
 Object.assign(I18N.nl, {"Files & sharing": "Bestanden en delen", "Services & logs": "Diensten en logs"});
 Object.assign(I18N.nl, {"These links work from anywhere on the internet.": "Deze links werken overal via internet.", "These links only work in your own network.": "Deze links werken alleen in je eigen netwerk."});
+
+// 0.5.2: clearer texts
+Object.assign(I18N.nl, {
+"Advanced": "Geavanceerd",
+"Storage & sharing": "Opslag en delen",
+"Apps and file copies stop while the NAS restarts or is off.": "Apps en kopieën van bestanden stoppen zolang de NAS herstart of uit staat.",
+"Apps cannot run right now.": "Apps kunnen nu niet draaien.",
+"Apps save their data in": "Apps bewaren hun gegevens in",
+"Docker started": "Docker gestart",
+"Docker, the program that runs the apps, is stopped.": "Docker, het programma dat de apps laat draaien, staat uit.",
+"Install apps from the app store": "Installeer apps uit de app store",
+"Mirror": "Spiegel",
+"No folder for app data yet. It is chosen by itself when you install the first app.": "Nog geen map voor app-gegevens. Die wordt vanzelf gekozen bij je eerste app.",
+"No network cards found": "Geen netwerkkaarten gevonden",
+"Recommended": "Aanbevolen",
+"Saved by compression": "Bespaard door compressie",
+"Single disk, no protection": "Eén schijf, geen bescherming",
+"Start Docker": "Docker starten",
+"This page could not be loaded": "Deze pagina kon niet laden",
+"Try again": "Opnieuw proberen",
+"Your apps": "Je apps",
+"make a pool or connect storage first, apps need a place for their data": "maak eerst een pool of sluit opslag aan, apps hebben een plek nodig voor hun gegevens",
+"Checking all data...": "Alle gegevens worden gecontroleerd...",
+"Repairing...": "Bezig met herstellen...",
+"Checking all data: {x} done, about {y} left": "Alle gegevens controleren: {x} klaar, nog ongeveer {y}",
+"Repairing: copying data to the new disk, {x} done, about {y} left": "Herstellen: gegevens naar de nieuwe schijf kopiëren, {x} klaar, nog ongeveer {y}",
+"Last data check: {x}. No problems found.": "Laatste controle: {x}. Geen problemen gevonden.",
+"Last data check: {x}. {y} problems found.": "Laatste controle: {x}. {y} problemen gevonden.",
+"Last repair: {x}. Finished without problems.": "Laatste herstel: {x}. Klaar zonder problemen.",
+"Last repair: {x}. {y} problems found.": "Laatste herstel: {x}. {y} problemen gevonden.",
+"Data check stopped on {x}": "Controle gestopt op {x}",
+"{x} of {y} apps running": "{x} van {y} apps draaien",
+"Missing": "Weg",
+"Broken": "Kapot"
+});

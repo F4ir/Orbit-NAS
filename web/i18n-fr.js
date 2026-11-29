@@ -424,3 +424,38 @@ Object.assign(I18N.fr, {
 });
 Object.assign(I18N.fr, {"Files & sharing": "Fichiers et partage", "Services & logs": "Services et journaux"});
 Object.assign(I18N.fr, {"These links work from anywhere on the internet.": "Ces liens marchent partout sur internet.", "These links only work in your own network.": "Ces liens ne marchent que dans votre réseau."});
+
+// 0.5.2: clearer texts
+Object.assign(I18N.fr, {
+"Advanced": "Avancé",
+"Storage & sharing": "Stockage et partage",
+"Apps and file copies stop while the NAS restarts or is off.": "Les apps et les copies de fichiers s'arrêtent pendant le redémarrage ou l'arrêt du NAS.",
+"Apps cannot run right now.": "Les apps ne peuvent pas tourner pour l'instant.",
+"Apps save their data in": "Les apps enregistrent leurs données dans",
+"Docker started": "Docker démarré",
+"Docker, the program that runs the apps, is stopped.": "Docker, le programme qui fait tourner les apps, est arrêté.",
+"Install apps from the app store": "Installez des apps depuis l'app store",
+"Mirror": "Miroir",
+"No folder for app data yet. It is chosen by itself when you install the first app.": "Pas encore de dossier pour les données des apps. Il est choisi tout seul à la première app.",
+"No network cards found": "Aucune carte réseau trouvée",
+"Recommended": "Recommandé",
+"Saved by compression": "Économisé par la compression",
+"Single disk, no protection": "Un seul disque, sans protection",
+"Start Docker": "Démarrer Docker",
+"This page could not be loaded": "Cette page n'a pas pu être chargée",
+"Try again": "Réessayer",
+"Your apps": "Vos apps",
+"make a pool or connect storage first, apps need a place for their data": "créez d'abord un pool ou branchez du stockage, les apps ont besoin d'un endroit pour leurs données",
+"Checking all data...": "Vérification de toutes les données...",
+"Repairing...": "Réparation...",
+"Checking all data: {x} done, about {y} left": "Vérification des données : {x} fait, encore environ {y}",
+"Repairing: copying data to the new disk, {x} done, about {y} left": "Réparation : copie des données vers le nouveau disque, {x} fait, encore environ {y}",
+"Last data check: {x}. No problems found.": "Dernière vérification : {x}. Aucun problème trouvé.",
+"Last data check: {x}. {y} problems found.": "Dernière vérification : {x}. {y} problèmes trouvés.",
+"Last repair: {x}. Finished without problems.": "Dernière réparation : {x}. Terminée sans problème.",
+"Last repair: {x}. {y} problems found.": "Dernière réparation : {x}. {y} problèmes trouvés.",
+"Data check stopped on {x}": "Vérification arrêtée le {x}",
+"{x} of {y} apps running": "{x} apps sur {y} en marche",
+"Missing": "Absent",
+"Broken": "En panne"
+});

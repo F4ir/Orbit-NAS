@@ -67,6 +67,15 @@ func readIfs() []NetIf {
 	for _, p := range physicalIfs() {
 		phys[p] = true
 	}
+	if len(phys) == 0 || !features().Network {
+		// in a container the network card is virtual (veth): show those too
+		for _, r := range raw {
+			n := r.Ifname
+			if n != "lo" && !strings.HasPrefix(n, "docker") && !strings.HasPrefix(n, "br-") && !strings.HasPrefix(n, "veth") && !strings.HasPrefix(n, "virbr") {
+				phys[n] = true
+			}
+		}
+	}
 	out := []NetIf{}
 	for _, r := range raw {
 		if !phys[r.Ifname] {

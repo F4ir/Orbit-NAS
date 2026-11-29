@@ -38,7 +38,7 @@ Pages.overview = {
       </div>
       <div class="grid g3 mt">
         <a class="card list-item" href="#shares" style="border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><div class="ic"><i data-i="share"></i></div><div class="main"><b>${o.shares} ${t(o.shares === 1 ? 'share' : 'shares')}</b><small>${t('Folders for Windows, macOS and Linux')}</small></div><i data-i="chevron" class="dim"></i></a>
-        <a class="card list-item" href="#apps" style="border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><div class="ic"><i data-i="box"></i></div><div class="main"><b>${o.running} / ${o.containers} ${t('containers running')}</b><small>${t('Your apps and Docker')}</small></div><i data-i="chevron" class="dim"></i></a>
+        <a class="card list-item" href="#apps" style="border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><div class="ic"><i data-i="box"></i></div><div class="main"><b>${o.containers ? tf('{x} of {y} apps running', o.running, o.containers) : t('No apps yet')}</b><small>${o.containers ? t('Your apps') : t('Install apps from the app store')}</small></div><i data-i="chevron" class="dim"></i></a>
         <a class="card list-item" href="#storage" style="border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><div class="ic"><i data-i="disk"></i></div><div class="main">${FEAT.disks ? `<b>${o.disks} ${t(o.disks === 1 ? 'disk' : 'disks')}</b><small>${t('Health and temperature')}</small>` : `<b>${(o.volumes || []).length} ${t('storage folders')}</b><small>${t('Disks are managed by the host')}</small>`}</div><i data-i="chevron" class="dim"></i></a>
       </div>
       <div class="card mt">

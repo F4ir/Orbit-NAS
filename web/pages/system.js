@@ -91,7 +91,7 @@ Pages.network = {
     let n;
     try { n = await api('network'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
     render(el, `${!FEAT.network ? `<div class="alert info"><i data-i="info"></i><div>${t('This NAS runs in a container. The network is set on the host (for example in Proxmox).')}</div></div>` : ''}${n.pending ? `<div class="alert warn"><i data-i="clock"></i><div class="grow">${t('A network change is waiting for your OK. Without OK it is undone automatically.')}</div><button class="btn sm primary" id="nfOk">${t('Keep')}</button><button class="btn sm" id="nfUndo">${t('Undo')}</button></div>` : ''}
-      <div class="stack">${n.ifs.map((i, k) => `<div class="card"><div class="pool-head"><div class="ic"><i data-i="network"></i></div>
+      <div class="stack">${!n.ifs.length ? emptyState('network', t('No network cards found'), '') : ''}${n.ifs.map((i, k) => `<div class="card"><div class="pool-head"><div class="ic"><i data-i="network"></i></div>
         <div style="flex:1"><div class="row"><h3>${esc(i.name)}</h3>${i.up ? `<span class="pill good"><span class="dot good"></span>${t('Connected')}</span>` : `<span class="pill bad">${t('No cable')}</span>`}${i.speed > 0 ? `<span class="pill">${i.speed >= 1000 ? i.speed / 1000 + ' Gbit/s' : i.speed + ' Mbit/s'}</span>` : ''}</div>
         <div class="muted small mono">${esc(i.mac)}</div></div>${FEAT.network ? `<button class="btn sm" data-e="${k}"><i data-i="edit"></i>${t('Change')}</button>` : ''}</div>
         <dl class="kv mt"><dt>${t('Address')}</dt><dd>${(i.addrs || []).map(a => esc(a)).join('<br>') || '-'}</dd>
@@ -156,14 +156,14 @@ Pages.power = {
           <p class="muted small" style="margin-top:-6px">${t('Security and bug fixes for Debian, the operating system that runs under the NAS. Install them now and then.')}</p><div id="upBody"><div class="spinner sm"></div></div></div>
       </div>
       <div class="card"><h3><i data-i="power"></i>${t('Power')}</h3>
-        <p class="muted" style="margin-top:0">${t('Running apps and file copies are stopped.')}</p>
+        <p class="muted" style="margin-top:0">${t('Apps and file copies stop while the NAS restarts or is off.')}</p>
         <div class="row"><button class="btn" id="pwReboot"><i data-i="restart"></i>${t('Restart')}</button><button class="btn danger" id="pwOff"><i data-i="power"></i>${t('Shut down')}</button></div></div>
     </div>`);
     const loadUp = async refresh => {
       try {
         const u = await api('system/updates' + (refresh ? '?refresh=1' : ''));
         render($('#upBody'), `${u.reboot ? `<div class="alert warn"><i data-i="restart"></i><div>${t('Restart needed to finish an update.')}</div></div>` : ''}
-          ${u.packages && u.packages.length ? `<p style="margin-top:0"><b>${u.packages.length}</b> ${t('updates available')}</p>
+          ${u.packages && u.packages.length ? `<p style="margin-top:0"><b>${u.packages.length}</b> ${t(u.packages.length === 1 ? 'update available' : 'updates available')}</p>
             <div class="small muted" style="max-height:160px;overflow:auto;margin-bottom:12px">${u.packages.map(p => `<div>${esc(p.Name)} <span class="dim">${esc(p.From)} → ${esc(p.To)}</span></div>`).join('')}</div>
             <button class="btn primary" id="upRun"><i data-i="download"></i>${t('Install updates')}</button>`
             : `<div class="row"><i data-i="check" class="ok-t"></i>${t('Your system is up to date.')}</div>`}`);

@@ -83,9 +83,13 @@ Pages.shares = {
       m.$('#shNfsBox').hidden = !m.$('#shNfs').checked;
     };
     ['#shGuest', '#shGuestW', '#shNfs'].forEach(s => m.$(s).onchange = upd); upd();
-    let autoName = isNew && !x.name;
-    m.$('#shName').oninput = () => autoName = false;
-    m.$('#shPick').onclick = () => pickFolder(m.$('#shPath').value, p => { m.$('#shPath').value = p; if (autoName || !m.$('#shName').value) m.$('#shName').value = p.split('/').pop(); });
+    let autoName = isNew && !x.name, autoPath = isNew && !x.path, base = '';
+    // a new share gets a folder with its own name on the biggest storage, unless you pick one
+    if (autoPath) (FEAT.disks ? api('pools').then(r => { const p = (r.pools || []).slice().sort((a, b) => b.avail - a.avail)[0]; if (p) base = p.mount || '/mnt/' + p.name; })
+      : api('volumes').then(r => { const v = (r.volumes || []).find(x => !x.root && x.writable); if (v) base = v.path; })).then(() => { if (base) m.$('#shPath').placeholder = base + '/' + t('name'); }).catch(() => { });
+    m.$('#shName').oninput = () => { autoName = false; const n = m.$('#shName').value.trim().replace(/[\\/:*?"<>|]/g, ''); if (autoPath && base) m.$('#shPath').value = n ? base + '/' + n : ''; };
+    m.$('#shPath').oninput = () => autoPath = false;
+    m.$('#shPick').onclick = () => pickFolder(m.$('#shPath').value || base, p => { autoPath = false; m.$('#shPath').value = p; if (autoName || !m.$('#shName').value) m.$('#shName').value = p.split('/').pop(); });
     const au = m.$('#shAddUser'); if (au) au.onclick = () => { m.close(); location.hash = 'users'; };
     m.$('#shOk').onclick = () => busy(m.$('#shOk'), async () => {
       const w = [], r = [];

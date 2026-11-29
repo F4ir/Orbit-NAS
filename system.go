@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -395,6 +396,7 @@ func apiPower(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unknown action")
 		return
 	}
+	log.Printf("power: %s asked from %s", arg, r.RemoteAddr)
 	ok(w, nil)
 	go func() {
 		time.Sleep(time.Second)

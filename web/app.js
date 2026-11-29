@@ -1,25 +1,26 @@
 // ---------- app shell, routing, login, setup ----------
+// most important first, settings last
 const NAV = [
   { id: 'overview', icon: 'home', label: 'Overview' },
-  { group: 'Files & sharing' },
-  { id: 'files', icon: 'folder', label: 'Files' },
-  { id: 'shares', icon: 'share', label: 'Shares' },
-  { id: 'links', icon: 'external', label: 'Share links' },
-  { id: 'users', icon: 'users', label: 'Users' },
-  { group: 'Storage' },
+  { group: 'Storage & sharing' },
   { id: 'storage', icon: 'pool', label: 'Pools & disks' },
-  { id: 'datasets', icon: 'layers', label: 'Datasets' },
-  { id: 'snapshots', icon: 'camera', label: 'Snapshots' },
+  { id: 'shares', icon: 'share', label: 'Shares' },
+  { id: 'users', icon: 'users', label: 'Users' },
   { group: 'Apps' },
   { id: 'apps', icon: 'box', label: 'My apps' },
   { id: 'store', icon: 'store', label: 'App store' },
-  { group: 'Virtual machines', vm: true },
   { id: 'vms', icon: 'monitor', label: 'Virtual machines' },
-  { group: 'System' },
-  { id: 'system', icon: 'settings', label: 'Settings' },
+  { group: 'Files' },
+  { id: 'files', icon: 'folder', label: 'Files' },
+  { id: 'links', icon: 'external', label: 'Share links' },
+  { group: 'Advanced' },
+  { id: 'snapshots', icon: 'camera', label: 'Snapshots' },
+  { id: 'datasets', icon: 'layers', label: 'Datasets' },
   { id: 'network', icon: 'network', label: 'Network' },
-  { id: 'power', icon: 'power', label: 'Updates & power' },
   { id: 'logs', icon: 'logs', label: 'Services & logs' },
+  { group: 'System' },
+  { id: 'power', icon: 'power', label: 'Updates & power' },
+  { id: 'system', icon: 'settings', label: 'Settings' },
 ];
 
 
@@ -122,9 +123,9 @@ const App = {
     $('#brandLogo').innerHTML = logoSVG(36);
     $('#hostName').textContent = this.hello.hostname;
     FEAT = Object.assign(FEAT, this.hello.features || {});
-    const navShow = n => !((n.id === 'datasets' || n.id === 'snapshots') && !FEAT.zfs) && !((n.id === 'vms' || n.vm) && !FEAT.vms);
+    const navShow = n => !((n.id === 'datasets' || n.id === 'snapshots') && !FEAT.zfs) && !(n.id === 'vms' && !FEAT.vms);
     const navLabel = n => n.id === 'storage' && !FEAT.disks ? 'Storage' : n.label;
-    $('#nav').innerHTML = NAV.filter(navShow).map(n => n.group ? `<div class="nav-group">${t(n.group)}</div>`
+    $('#nav').innerHTML = NAV.filter(navShow).filter((n, i, a) => !n.group || (a[i + 1] && !a[i + 1].group)).map(n => n.group ? `<div class="nav-group">${t(n.group)}</div>`
       : `<a class="nav-item" href="#${n.id}" data-page="${n.id}"><i data-i="${n.icon}"></i><span>${t(navLabel(n))}</span>${n.id === 'power' && this.hello.update ? '<em>1</em>' : ''}${n.id === 'apps' && this.hello.appUpdates ? '<em>' + this.hello.appUpdates + '</em>' : ''}</a>`).join('');
     $$('[data-t]').forEach(el => { el.dataset.src = el.dataset.src || el.textContent; el.textContent = t(el.dataset.src); });
     hydrateIcons(document);
@@ -151,12 +152,20 @@ const App = {
     $('#pageActions').innerHTML = '';
     $('#page').innerHTML = '<div class="empty"><div class="spinner" style="margin:auto"></div></div>';
     $('#main').scrollTop = 0;
-    Pages[page].show($('#page'));
+    this.safeShow(page);
+  },
+  async safeShow(page) {
+    try { await Pages[page].show($('#page')); }
+    catch (e) {
+      if (this.page !== page) return;
+      render($('#page'), emptyState('alert', t('This page could not be loaded'), esc(tErr(e.message || String(e))), `<button class="btn" id="pgRetry"><i data-i="refresh"></i>${t('Try again')}</button>`));
+      $('#pgRetry').onclick = () => this.safeShow(page);
+    }
   },
 
   actions(html) { const a = $('#pageActions'); a.innerHTML = html; hydrateIcons(a); return a; },
   every(ms, fn) { clearInterval(this.refreshTimer); this.refreshTimer = setInterval(() => { if (!document.hidden) fn(); }, ms); },
-  reload() { Pages[this.page].show($('#page')); },
+  reload() { this.safeShow(this.page); },
 };
 
 function render(el, html) { el.innerHTML = html; hydrateIcons(el); return el; }

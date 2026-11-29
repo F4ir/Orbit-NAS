@@ -425,3 +425,38 @@ Object.assign(I18N.de, {
 });
 Object.assign(I18N.de, {"Files & sharing": "Dateien und Freigaben", "Services & logs": "Dienste und Logs"});
 Object.assign(I18N.de, {"These links work from anywhere on the internet.": "Diese Links funktionieren überall im Internet.", "These links only work in your own network.": "Diese Links funktionieren nur in deinem eigenen Netzwerk."});
+
+// 0.5.2: clearer texts
+Object.assign(I18N.de, {
+"Advanced": "Erweitert",
+"Storage & sharing": "Speicher und Freigaben",
+"Apps and file copies stop while the NAS restarts or is off.": "Apps und Dateikopien stoppen, solange das NAS neu startet oder aus ist.",
+"Apps cannot run right now.": "Apps können gerade nicht laufen.",
+"Apps save their data in": "Apps speichern ihre Daten in",
+"Docker started": "Docker gestartet",
+"Docker, the program that runs the apps, is stopped.": "Docker, das Programm, das die Apps ausführt, ist gestoppt.",
+"Install apps from the app store": "Installiere Apps aus dem App Store",
+"Mirror": "Spiegel",
+"No folder for app data yet. It is chosen by itself when you install the first app.": "Noch kein Ordner für App-Daten. Er wird bei der ersten App automatisch gewählt.",
+"No network cards found": "Keine Netzwerkkarten gefunden",
+"Recommended": "Empfohlen",
+"Saved by compression": "Durch Kompression gespart",
+"Single disk, no protection": "Eine Festplatte, kein Schutz",
+"Start Docker": "Docker starten",
+"This page could not be loaded": "Diese Seite konnte nicht geladen werden",
+"Try again": "Erneut versuchen",
+"Your apps": "Deine Apps",
+"make a pool or connect storage first, apps need a place for their data": "erstelle zuerst einen Pool oder schließe Speicher an, Apps brauchen Platz für ihre Daten",
+"Checking all data...": "Alle Daten werden geprüft...",
+"Repairing...": "Reparatur läuft...",
+"Checking all data: {x} done, about {y} left": "Alle Daten prüfen: {x} fertig, noch etwa {y}",
+"Repairing: copying data to the new disk, {x} done, about {y} left": "Reparatur: Daten werden auf die neue Festplatte kopiert, {x} fertig, noch etwa {y}",
+"Last data check: {x}. No problems found.": "Letzte Prüfung: {x}. Keine Probleme gefunden.",
+"Last data check: {x}. {y} problems found.": "Letzte Prüfung: {x}. {y} Probleme gefunden.",
+"Last repair: {x}. Finished without problems.": "Letzte Reparatur: {x}. Ohne Probleme fertig.",
+"Last repair: {x}. {y} problems found.": "Letzte Reparatur: {x}. {y} Probleme gefunden.",
+"Data check stopped on {x}": "Prüfung gestoppt am {x}",
+"{x} of {y} apps running": "{x} von {y} Apps laufen",
+"Missing": "Fehlt",
+"Broken": "Defekt"
+});
