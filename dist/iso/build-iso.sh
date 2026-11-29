@@ -20,6 +20,16 @@ install -m755 "$BIN" "$WORK/iso/orbit/nasos"
 install -m755 "$HERE/../install.sh" "$HERE/late.sh" "$HERE/firstboot.sh" "$WORK/iso/orbit/"
 cp "$HERE/preseed.cfg" "$WORK/iso/orbit/preseed.cfg"
 cp "$HERE/splash.png" "$WORK/iso/isolinux/splash.png"
+# Orbit look for the graphical installer: an extra cpio layer on top of Debian's
+# initrd (the kernel reads them in order, so our files replace Debian's banner and colours)
+OV="$WORK/overlay"
+mkdir -p "$OV/usr/share/graphics" "$OV/etc/gtk-2.0"
+(cd "$WORK" && zcat iso/install.amd/gtk/initrd.gz | cpio -id --quiet etc/gtk-2.0/gtkrc 2>/dev/null && cp etc/gtk-2.0/gtkrc "$OV/etc/gtk-2.0/gtkrc")
+cat "$HERE/gtkrc-orbit" >> "$OV/etc/gtk-2.0/gtkrc"
+cp "$HERE/banner.png" "$OV/usr/share/graphics/logo_debian.png"
+cp "$HERE/banner.png" "$OV/usr/share/graphics/logo_debian_dark.png"
+(cd "$OV" && find . -mindepth 1 | sed 's#^\./##' | cpio -o -H newc --quiet -R 0:0 | gzip -9) >> "$WORK/iso/install.amd/gtk/initrd.gz"
+
 PRI=high
 if [ "${TEST:-}" = 1 ]; then
   PRI=critical
