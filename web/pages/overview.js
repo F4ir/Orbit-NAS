@@ -1,0 +1,87 @@
+Pages.overview = {
+  hist: [],
+  async show(el) {
+    let o;
+    try { o = await api('overview'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
+    const hr = new Date().getHours();
+    const greet = hr < 6 ? t('Good night') : hr < 12 ? t('Good morning') : hr < 18 ? t('Good afternoon') : t('Good evening');
+    const temp = o.temps && o.temps[0] ? `${o.temps[0].c.toFixed(0)}°C` : '';
+    const host = o.hostname;
+    const ip = (o.ips || [])[0] || host;
+    render(el, `
+      <div class="row wrap" style="margin:6px 0 20px">
+        <div><div style="font-size:22px;font-weight:650">${greet}</div>
+        <div class="muted">${t('Everything about')} <b>${esc(host)}</b> ${t('at a glance')}.</div></div>
+      </div>
+      <div id="ovAlerts"></div>
+      <div class="grid g4">
+        <div class="card stat chart"><div class="k"><i data-i="cpu"></i>${t('Processor')}</div><div class="v" id="sCpu">-</div><div class="s">${o.cores} ${t('threads')}${temp ? ' · ' + temp : ''}</div><canvas id="cCpu"></canvas></div>
+        <div class="card stat chart"><div class="k"><i data-i="memory"></i>${t('Memory')}</div><div class="v" id="sMem">-</div><div class="s">${fmtBytes(o.memTotal)} ${t('total')}</div><canvas id="cMem"></canvas></div>
+        <div class="card stat chart"><div class="k"><i data-i="network"></i>${t('Network')}</div><div class="v" id="sNet">-</div><div class="s" id="sNet2">-</div><canvas id="cNet"></canvas></div>
+        <div class="card stat chart"><div class="k"><i data-i="disk"></i>${t('Disk activity')}</div><div class="v" id="sIo">-</div><div class="s" id="sIo2">-</div><canvas id="cIo"></canvas></div>
+      </div>
+      <div class="grid g3 mt">
+        <div class="card" style="grid-column:span 2">
+          <h3><i data-i="pool"></i>${t('Storage')}<span class="right"><a href="#storage" class="btn sm ghost">${t('Manage')}<i data-i="chevron"></i></a></span></h3>
+          <div id="ovPools"></div>
+        </div>
+        <div class="card">
+          <h3><i data-i="info"></i>${t('System')}</h3>
+          <dl class="kv">
+            <dt>${t('Name')}</dt><dd>${esc(host)}</dd>
+            <dt>${t('Address')}</dt><dd>${(o.ips || []).map(i => `<span class="copy">${esc(i)}</span>`).join('<br>') || '-'}</dd>
+            <dt>${t('Uptime')}</dt><dd>${fmtUptime(o.uptime)}</dd>
+            <dt>${t('Processor')}</dt><dd>${esc(o.cpu)}</dd>
+            <dt>${t('System')}</dt><dd>${BRAND} ${esc(o.version)}<br><span class="dim small">${esc(o.os)}</span></dd>
+          </dl>
+        </div>
+      </div>
+      <div class="grid g3 mt">
+        <a class="card list-item" href="#shares" style="border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><div class="ic"><i data-i="share"></i></div><div class="main"><b>${o.shares} ${t(o.shares === 1 ? 'share' : 'shares')}</b><small>${t('Folders for Windows, macOS and Linux')}</small></div><i data-i="chevron" class="dim"></i></a>
+        <a class="card list-item" href="#apps" style="border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><div class="ic"><i data-i="box"></i></div><div class="main"><b>${o.running} / ${o.containers} ${t('containers running')}</b><small>${t('Your apps and Docker')}</small></div><i data-i="chevron" class="dim"></i></a>
+        <a class="card list-item" href="#storage" style="border-bottom:1px solid var(--line);text-decoration:none;color:inherit"><div class="ic"><i data-i="disk"></i></div><div class="main">${FEAT.disks ? `<b>${o.disks} ${t(o.disks === 1 ? 'disk' : 'disks')}</b><small>${t('Health and temperature')}</small>` : `<b>${(o.volumes || []).length} ${t('storage folders')}</b><small>${t('Disks are managed by the host')}</small>`}</div><i data-i="chevron" class="dim"></i></a>
+      </div>
+      <div class="card mt">
+        <h3><i data-i="globe"></i>${t('Connect from your computer')}</h3>
+        <div class="connect">
+          <div><span><i data-i="windows" style="width:14px;height:14px"></i> Windows</span><div class="copy">\\\\${esc(ip)}</div><small class="dim">${t('Type this in the File Explorer address bar')}</small></div>
+          <div><span><i data-i="apple" style="width:14px;height:14px"></i> macOS</span><div class="copy">smb://${esc(ip)}</div><small class="dim">${t('Finder > Go > Connect to Server')}</small></div>
+          <div><span><i data-i="linux" style="width:14px;height:14px"></i> Linux</span><div class="copy">smb://${esc(ip)}</div>${FEAT.nfs ? `<small class="dim">${t('Or NFS')}: <span class="copy">${esc(ip)}:/mnt/...</span></small>` : `<small class="dim">${t('Files app > Other locations')}</small>`}</div>
+        </div>
+      </div>`);
+    const al = o.alerts || [];
+    if (App.hello.update) al.unshift({ level: 'good', text: t('A new version of') + ' ' + BRAND + ' ' + t('is available.'), link: '#power' });
+    if (FEAT.disks && !o.pools.length) al.unshift({ level: 'info', text: t('You have no storage pool yet. Create one to start storing files.'), link: '#storage' });
+    render($('#ovAlerts'), al.map(a => `<div class="alert ${a.level}"><i data-i="${a.level === 'info' ? 'info' : a.level === 'good' ? 'sparkle' : 'alert'}"></i><div class="grow">${esc(tAlert(a.text))}</div>${a.link ? `<a class="btn sm" href="${a.link}">${t('Open')}</a>` : ''}</div>`).join(''));
+    if (!FEAT.disks) {
+      const vols = (o.volumes || []).filter(v => !v.root);
+      render($('#ovPools'), vols.length ? vols.map(v => `<div style="margin-bottom:16px"><div class="row" style="margin-bottom:8px"><b>${esc(v.path)}</b>${v.writable ? '' : `<span class="pill warn">${t('Read only')}</span>`}<span class="spacer"></span><span class="muted small">${fmtBytes(v.used)} ${t('of')} ${fmtBytes(v.size)}</span></div>${usageBar(v.used, v.size, 'lg')}</div>`).join('')
+        : `<div class="muted">${t('No storage from the host yet.')} <a href="#storage">${t('How to add storage')}</a></div>`);
+    } else render($('#ovPools'), o.pools.length ? o.pools.map(p => {
+      const total = p.used + p.avail;
+      return `<div style="margin-bottom:16px"><div class="row" style="margin-bottom:8px"><b>${esc(p.name)}</b>${healthPill(p.health)}<span class="dim small">${esc(p.layout)}</span><span class="spacer"></span><span class="muted small">${fmtBytes(p.used)} ${t('of')} ${fmtBytes(total)}</span></div>${usageBar(p.used, total, 'lg')}</div>`;
+    }).join('') : `<div class="muted">${t('No pools yet.')} <a href="#storage">${t('Create a pool')}</a></div>`);
+    this.hist = [];
+    await this.tick();
+    App.every(2000, () => this.tick());
+  },
+  async tick() {
+    const since = this.hist.length ? this.hist[this.hist.length - 1].t : Math.floor(Date.now() / 1000) - 180;
+    let s;
+    try { s = await api('stats?since=' + since); } catch (e) { return; }
+    this.hist = this.hist.concat(s).slice(-90);
+    const h = this.hist, last = h[h.length - 1];
+    if (!last || !$('#sCpu')) return;
+    const acc = accentColor();
+    $('#sCpu').innerHTML = `${last.cpu.toFixed(0)}<small>%</small>`;
+    $('#sMem').innerHTML = `${last.mem.toFixed(0)}<small>%</small>`;
+    $('#sNet').innerHTML = `${fmtRate(last.rx + last.tx)}`;
+    $('#sNet2').textContent = `↓ ${fmtRate(last.rx)}  ↑ ${fmtRate(last.tx)}`;
+    $('#sIo').innerHTML = `${fmtRate(last.rd + last.wr)}`;
+    $('#sIo2').textContent = `${t('read')} ${fmtRate(last.rd)} · ${t('write')} ${fmtRate(last.wr)}`;
+    spark($('#cCpu'), h.map(x => x.cpu), 100, acc);
+    spark($('#cMem'), h.map(x => x.mem), 100, '#60a5fa');
+    spark($('#cNet'), h.map(x => x.rx + x.tx), 0, '#34d399');
+    spark($('#cIo'), h.map(x => x.rd + x.wr), 0, '#fbbf24');
+  }
+};

@@ -1,0 +1,14 @@
+[Unit]
+Description=NAS web interface
+After=network-online.target zfs.target docker.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/nasos
+Restart=always
+RestartSec=2
+# let running jobs (apt, docker compose) finish when the service restarts
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

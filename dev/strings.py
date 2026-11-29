@@ -1,0 +1,37 @@
+# Lists all UI strings (English source) and shows which ones a language misses.
+# Usage: python3 dev/strings.py [lang]
+import re, sys, glob, json, subprocess, os
+src = ''
+for f in glob.glob('web/*.js') + glob.glob('web/pages/*.js'):
+    if 'i18n' in f: continue
+    src += open(f).read()
+keys = set(re.findall(r"\bt\('((?:[^'\\]|\\.)*)'\)", src))
+keys |= set(re.findall(r'\bt\("((?:[^"\\]|\\.)*)"\)', src))
+keys |= set(re.findall(r"(?:label|group|desc): '([^']+)'", open('web/app.js').read() + open('web/pages/storage.js').read()))
+keys |= set(re.findall(r"\['(?:dark|light|auto)', '([A-Za-z]+)'\]", src))
+cat = open('catalog.go').read()
+keys |= set(re.findall(r'(?:Label|Help|Category): "([^"]+)"', cat))
+keys |= set(re.findall(r'\{"[a-z]+", "([^"]+)", "[a-z0-9-]+"\}', open('system.go').read()))
+# backend error messages shown to the user
+for f in glob.glob('*.go'):
+    keys |= set(re.findall(r'fail\(w, \d+, "([^"]+)"\)', open(f).read()))
+    keys |= set(re.findall(r'fmt\.Errorf\("([^"%]+)"\)', open(f).read()))
+keys |= {'Tasks', 'Log out', '{x} min ago', '{x} hours ago', '{x} days ago', 'Healthy', 'Degraded', 'All', 'Popular', 'day', 'days', 'disk', 'disks', 'share', 'shares', 'disk may break', 'disks may break',
+         'Every day at', 'Every Sunday at', 'zfs (old)', "Let's set up your NAS. This takes one minute."}
+keys |= {'Create pool {x}', 'Import pool', 'Install {x}', 'Start {x}', 'Stop {x}', 'Restart {x}', 'Update {x}', 'Remove {x}', 'Apply {x}',
+         'System update', 'Format {x} as {y}', 'Update Orbit to {x}', 'Pool {x} is almost full', 'Pool {x} is {y}', 'Disk {x} reports SMART errors',
+         'ONLINE', 'DEGRADED', 'FAULTED', 'OFFLINE', 'UNAVAIL', 'REMOVED', 'AVAIL', 'INUSE', 'SUSPENDED',
+         'too many attempts, try again in {x}', '{x} is in use ({y})', '{x} needs at least {y} disks',
+         'Share {x} still uses this, remove it first', '{x} {y} is already in use, choose another', '{x} is required'}
+keys = sorted(k.replace("\\'", "'") for k in keys)
+if len(sys.argv) > 1:
+    lang = sys.argv[1]
+    have = json.loads(subprocess.run(['node', '-e', f"""
+global.window={{}};global.document={{documentElement:{{}}}};
+eval(require('fs').readFileSync('web/i18n.js','utf8')+';'+(require('fs').existsSync('web/i18n-{lang}.js')?require('fs').readFileSync('web/i18n-{lang}.js','utf8'):'')+';globalThis.I18N=I18N;');
+console.log(JSON.stringify(Object.keys(globalThis.I18N['{lang}']||{{}})))"""], capture_output=True, text=True, env={'PATH': os.environ.get('PATH', '/usr/bin')}).stdout or '[]')
+    miss = [k for k in keys if k not in have]
+    print(f'{len(keys)} strings, {lang} misses {len(miss)}')
+    for k in miss: print(k)
+else:
+    print('\n'.join(keys))

@@ -1,0 +1,94 @@
+# Orbit
+
+A small, fast NAS system for your own computer, server, VM or Proxmox container.
+Think Unraid or TrueNAS, but light: one program of about 8 MB on top of Debian.
+
+Orbit is still young. Use it for fun and test it before you trust it with your only copy of anything.
+
+![Overview](docs/screenshots/overview.png)
+
+| | |
+|---|---|
+| ![Pools](docs/screenshots/pools.png) | ![Shares](docs/screenshots/shares.png) |
+| ![App store](docs/screenshots/app-store.png) | ![Settings in light mode](docs/screenshots/settings-light.png) |
+
+## What it does
+
+- **Storage with ZFS.** Pick your disks, pick the protection (single disk, mirror, RAIDZ1/2/3, more groups) and see right away how much space you get and how many disks may break.
+- **Single disks** with ZFS, ext4, XFS or Btrfs, for a backup or USB disk.
+- **Datasets and snapshots.** Size limits, compression, and automatic snapshots every hour, day or week. Go back to an older snapshot with one click.
+- **Shares for every computer.** SMB for Windows, macOS and Linux, NFS for Linux and media players. Per user read or write access, guest shares, a recycle bin and Time Machine for Macs. Your NAS shows up in Windows Explorer and the macOS Finder by itself.
+- **Apps.** An app store with Jellyfin, Plex, Immich, Nextcloud, Home Assistant, Vaultwarden and more. Or paste your own Docker Compose file.
+- **The basics.** Disk health (SMART), live charts, system updates, services, logs, network settings (with automatic undo if you lock yourself out) and restart or shut down.
+- **English, Dutch, German, French and Spanish.** Dark, light or automatic theme with 14 colours.
+
+## Install
+
+Pick what fits you. All three end the same way: open the address on the screen and create your admin account, just like a new Synology.
+
+### 1. On a PC or server (USB stick)
+
+1. Download `orbit-<version>-amd64.iso` from the [latest release](https://github.com/F4ir/orbit/releases/latest).
+2. Put it on a USB stick with [balenaEtcher](https://etcher.balena.io) or [Rufus](https://rufus.ie).
+3. Start the PC from the stick and choose **Install Orbit NAS**.
+4. Pick the disk for the system (a small SSD is perfect), confirm, and set a console password.
+5. After the restart Orbit installs itself (10 to 30 minutes, the PC needs internet). The screen then shows the address to open.
+
+The installer only erases the disk you pick. Keep your data disks for the pools you make later in Orbit.
+
+### 2. In Proxmox: a VM (full version)
+
+Run this in the Proxmox shell. It asks a few questions (Enter = the suggested answer), makes the VM and installs Orbit:
+
+```
+bash -c "$(curl -fsSL https://github.com/F4ir/orbit/releases/latest/download/proxmox-vm.sh)"
+```
+
+You can give the VM real disks (best for ZFS) or virtual disks.
+
+### 3. In Proxmox: a container (light)
+
+```
+bash -c "$(curl -fsSL https://github.com/F4ir/orbit/releases/latest/download/proxmox-ct.sh)"
+```
+
+In a container Proxmox keeps the disks and ZFS, and Orbit shares your storage and runs apps. The script can make a new disk for your files or use a folder or ZFS dataset that is already on the host. NFS, disk health and snapshots are then done by Proxmox.
+
+### Already have Debian 13?
+
+```
+curl -fsSL https://github.com/F4ir/orbit/releases/latest/download/install.sh | sudo bash
+```
+
+## Updates
+
+Orbit checks for a new version every few hours (or press *Check now* in *Updates & power*) and installs it with one click. Your settings, shares and apps stay. The *System updates* there are the normal Debian security updates.
+
+## Forgot your password?
+
+Log in on the NAS itself (screen and keyboard, or SSH) and run:
+
+```
+sudo nasos reset-admin
+```
+
+The next visit to the web page asks for a new admin account. Your pools, shares, users and apps stay as they are.
+
+## Secure connection
+
+The web page also runs on https (port 443) with a certificate the NAS makes itself. Your browser warns about that the first time, which is normal. In *Settings > Login* you can make the NAS always use https.
+
+## Build it yourself
+
+You need Go 1.24 or newer.
+
+```
+./dist/build.sh
+sudo bash build/install.sh build/nasos
+```
+
+The web interface is plain HTML, CSS and JavaScript in `web/` and is built into the binary. `dev/` has the test scripts.
+
+## License
+
+MIT

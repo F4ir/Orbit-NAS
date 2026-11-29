@@ -1,0 +1,223 @@
+Pages.system = {
+  async show(el) {
+    let s;
+    try { s = await api('system'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
+    const st = s.settings;
+    render(el, `<div class="grid g2">
+      <div class="card"><h3><i data-i="info"></i>${t('General')}</h3>
+        ${field(t('NAS name'), `<input type="text" id="syHost" value="${esc(s.hostname)}">`, t('The name in the network. Letters, numbers and - only.'))}
+        ${field(t('Time zone'), `<select id="syTz">${s.timezones.map(z => `<option ${z === s.timezone ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>`)}
+        <button class="btn primary" id="sySave">${t('Save')}</button>
+      </div>
+      <div class="card"><h3><i data-i="sparkle"></i>${t('Look')}</h3>
+        ${field(t('Language'), `<select id="syLang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}
+        <label class="f"><span>${t('Theme')}</span><div class="seg" id="syTheme">${[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Automatic']].map(([k, l]) => `<button data-th="${k}" class="${(st.theme || 'dark') === k ? 'on' : ''}">${t(l)}</button>`).join('')}</div><small>${t('Automatic follows the setting of your computer or phone.')}</small></label>
+        <label class="f"><span>${t('Colour')}</span><div class="row wrap">${Object.keys(ACCENTS).map(a => `<button class="acc-dot ${a === (st.accent || 'violet') ? 'on' : ''}" data-acc="${a}" style="background:${ACCENTS[a][0]}" title="${a}"></button>`).join('')}</div></label>
+      </div>
+      <div class="card"><h3><i data-i="key"></i>${t('Login')}</h3>
+        ${field(t('Stay logged in for'), `<select id="syDays">${[1, 7, 30, 90, 365, -1].map(d => `<option value="${d}" ${d === (st.sessionDays || 30) ? 'selected' : ''}>${d === -1 ? t('Always') : d + ' ' + t(d === 1 ? 'day' : 'days')}</option>`).join('')}</select>`)}
+        ${sw('syHttps', t('Always use a secure connection (https)'), t('Your browser shows a warning the first time, because the certificate is made by the NAS itself. That is normal.'), st.forceHttps)}
+        <div class="row"><button class="btn" id="syPw"><i data-i="key"></i>${t('Change password')}</button></div>
+        <p class="muted small">${t('After 3 wrong passwords, login is blocked for 5 minutes.')}</p>
+      </div>
+      ${FEAT.network ? `<div class="card"><h3><i data-i="clock"></i>${t('Time')}</h3><div id="syTime"><div class="spinner sm"></div></div></div>
+      <div class="card"><h3><i data-i="key"></i>${t('Remote access')}</h3><div id="syRemote"><div class="spinner sm"></div></div></div>` : ''}
+      <div class="card"><h3><i data-i="shield"></i>${t('About')}</h3>
+        <dl class="kv"><dt>${t('Version')}</dt><dd>${BRAND} ${esc(s.version)}</dd><dt>${t('Based on')}</dt><dd>${esc(s.os)}</dd><dt>Kernel</dt><dd>${esc(s.kernel)}</dd></dl>
+      </div>
+    </div>`);
+    const style = document.createElement('style');
+    style.textContent = '.acc-dot{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;outline:2px solid transparent;outline-offset:2px}.acc-dot.on{outline-color:var(--text)}';
+    el.appendChild(style);
+    $('#syLang').value = LANG;
+    $('#syLang').onchange = async e => { await api('system', { lang: e.target.value }); setLang(e.target.value); App.hello.lang = e.target.value; App.showShell(); };
+    $$('[data-th]', el).forEach(b => b.onclick = async () => {
+      $$('[data-th]', el).forEach(x => x.classList.toggle('on', x === b));
+      applyLook(b.dataset.th);
+      await api('system', { theme: b.dataset.th });
+    });
+    $$('[data-acc]', el).forEach(b => b.onclick = async () => {
+      applyLook(null, b.dataset.acc);
+      $$('[data-acc]', el).forEach(x => x.classList.toggle('on', x === b));
+      await api('system', { accent: b.dataset.acc });
+    });
+    if (FEAT.network) this.machine();
+    $('#syDays').onchange = async e => { await api('system', { sessionDays: +e.target.value }); toast(t('Saved')); };
+    $('#syPw').onclick = () => changeAdminPassword();
+    $('#syHttps').onchange = async e => {
+      const on = e.target.checked;
+      await api('system', { forceHttps: on });
+      toast(t('Saved'));
+      if (on && location.protocol === 'http:') setTimeout(() => location.href = 'https://' + location.hostname + '/#system', 700);
+    };
+    $('#sySave').onclick = () => busy($('#sySave'), async () => {
+      await api('system', { hostname: $('#syHost').value.trim(), timezone: $('#syTz').value });
+      App.hello.hostname = $('#syHost').value.trim(); $('#hostName').textContent = App.hello.hostname;
+      toast(t('Saved'));
+    });
+  }
+};
+
+Pages.system.machine = async function () {
+  let m;
+  try { m = await api('machine'); } catch (e) { return; }
+  render($('#syTime'), `<div class="row" style="margin-bottom:12px">${m.timeSynced ? `<span class="pill good"><span class="dot good"></span>${t('Clock is in sync')}</span>` : `<span class="pill warn"><span class="dot warn"></span>${t('Clock not in sync')}</span>`}
+      <span class="spacer"></span><button class="btn sm ghost" id="ntpNow"><i data-i="refresh"></i>${t('Sync now')}</button></div>
+    ${field(t('Time servers (NTP)'), `<input type="text" id="ntpList" value="${esc(m.ntp)}" placeholder="pool.ntp.org">`, t('Empty = standard servers. More servers: separate with a space.'))}
+    <button class="btn" id="ntpSave">${t('Save')}</button>`);
+  render($('#syRemote'), `${sw('sshOn', 'SSH', t('Log in with a terminal, for advanced users.'), m.sshActive)}
+    <div class="grid g2">${field(t('SSH port'), `<input type="number" id="sshPort" value="${m.sshPort}">`)}<div>${sw('sshPw', t('Log in with password'), t('Off = only with a key'), m.sshPassword)}</div></div>
+    <hr class="sep"><div class="grid g2">${field(t('Web port (http)'), `<input type="number" id="webHttp" value="${m.httpPort}">`)}${field(t('Web port (https)'), `<input type="number" id="webHttps" value="${m.httpsPort}">`)}</div>
+    <button class="btn" id="remSave">${t('Save')}</button>`);
+  $('#ntpNow').onclick = () => busy($('#ntpNow'), async () => { await api('machine', { syncNow: true }); toast(t('Done')); setTimeout(() => Pages.system.machine(), 3000); });
+  $('#ntpSave').onclick = () => busy($('#ntpSave'), async () => { await api('machine', { ntp: $('#ntpList').value }); toast(t('Saved')); Pages.system.machine(); });
+  $('#sshOn').onchange = async e => { try { await api('machine', { ssh: e.target.checked }); toast(t('Saved')); } catch (err) { toast(err.message, 'bad'); } };
+  $('#remSave').onclick = () => busy($('#remSave'), async () => {
+    const hp = +$('#webHttp').value, sp = +$('#webHttps').value;
+    const body = { sshPort: +$('#sshPort').value, sshPassword: $('#sshPw').checked };
+    const portsChanged = hp !== m.httpPort || sp !== m.httpsPort;
+    if (portsChanged) { body.httpPort = hp; body.httpsPort = sp; }
+    await api('machine', body);
+    if (portsChanged) {
+      toast(t('Saved. The page moves to the new port.'));
+      const https = location.protocol === 'https:';
+      setTimeout(() => location.href = `${location.protocol}//${location.hostname}:${https ? sp : hp}/#system`, 3000);
+    } else toast(t('Saved'));
+  });
+};
+
+Pages.network = {
+  async show(el) {
+    let n;
+    try { n = await api('network'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
+    render(el, `${!FEAT.network ? `<div class="alert info"><i data-i="info"></i><div>${t('This NAS runs in a container. The network is set on the host (for example in Proxmox).')}</div></div>` : ''}${n.pending ? `<div class="alert warn"><i data-i="clock"></i><div class="grow">${t('A network change is waiting for your OK. Without OK it is undone automatically.')}</div><button class="btn sm primary" id="nfOk">${t('Keep')}</button><button class="btn sm" id="nfUndo">${t('Undo')}</button></div>` : ''}
+      <div class="stack">${n.ifs.map((i, k) => `<div class="card"><div class="pool-head"><div class="ic"><i data-i="network"></i></div>
+        <div style="flex:1"><div class="row"><h3>${esc(i.name)}</h3>${i.up ? `<span class="pill good"><span class="dot good"></span>${t('Connected')}</span>` : `<span class="pill bad">${t('No cable')}</span>`}${i.speed > 0 ? `<span class="pill">${i.speed >= 1000 ? i.speed / 1000 + ' Gbit/s' : i.speed + ' Mbit/s'}</span>` : ''}</div>
+        <div class="muted small mono">${esc(i.mac)}</div></div>${FEAT.network ? `<button class="btn sm" data-e="${k}"><i data-i="edit"></i>${t('Change')}</button>` : ''}</div>
+        <dl class="kv mt"><dt>${t('Address')}</dt><dd>${(i.addrs || []).map(a => esc(a)).join('<br>') || '-'}</dd>
+        <dt>${t('Type')}</dt><dd>${i.dhcp ? t('Automatic (DHCP)') : t('Fixed address')}</dd>
+        <dt>${t('Gateway')}</dt><dd>${esc(i.gateway || '-')}</dd><dt>DNS</dt><dd>${esc((i.dns || []).join(', ') || '-')}</dd></dl></div>`).join('')}</div>`);
+    if (n.pending) {
+      $('#nfOk').onclick = () => busy($('#nfOk'), async () => { await api('network', { action: 'confirm' }); App.reload(); });
+      $('#nfUndo').onclick = () => busy($('#nfUndo'), async () => { await api('network', { action: 'revert' }); toast(t('Undone')); setTimeout(() => App.reload(), 3000); });
+    }
+    $$('[data-e]', el).forEach(b => b.onclick = () => this.edit(n.ifs[b.dataset.e]));
+  },
+  edit(i) {
+    const v4 = (i.addrs || []).find(a => a.includes('.')) || '';
+    const m = modal({
+      title: t('Network') + ' ' + i.name, icon: 'network',
+      body: `<div class="seg" style="margin-bottom:16px"><button data-m="dhcp" class="${i.dhcp ? 'on' : ''}">${t('Automatic (DHCP)')}</button><button data-m="static" class="${i.dhcp ? '' : 'on'}">${t('Fixed address')}</button></div>
+        <div id="neStatic">${field(t('Address'), `<input type="text" id="neAddr" value="${esc(v4)}" placeholder="192.168.1.50/24">`, t('IP address with /24 at the end (normal home network)'))}
+        ${field(t('Gateway'), `<input type="text" id="neGw" value="${esc(i.gateway || '')}" placeholder="192.168.1.1">`, t('Usually your router'))}</div>
+        ${field('MTU', `<input type="number" id="neMtu" value="${i.mtu || 1500}">`, t('Leave on 1500 unless your network uses jumbo frames (9000).'))}
+        ${field('DNS', `<input type="text" id="neDns" value="${esc((i.dns || []).join(', '))}" placeholder="1.1.1.1, 9.9.9.9">`, t('Empty = automatic'))}
+        <div class="alert info"><i data-i="info"></i><div>${t('If the NAS cannot be reached after the change, it goes back to the old settings by itself after 90 seconds.')}</div></div>`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="neOk">${t('Apply')}</button>`
+    });
+    let mode = i.dhcp ? 'dhcp' : 'static';
+    const upd = () => { m.$$('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === mode)); m.$('#neStatic').hidden = mode === 'dhcp'; };
+    m.$$('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; upd(); }); upd();
+    m.$('#neOk').onclick = () => busy(m.$('#neOk'), async () => {
+      const dns = m.$('#neDns').value.split(/[\s,]+/).filter(Boolean);
+      const r = await api('network', { action: 'apply', iface: i.name, dhcp: mode === 'dhcp', address: m.$('#neAddr').value.trim(), gateway: m.$('#neGw').value.trim(), dns, mtu: +m.$('#neMtu').value || 0 });
+      m.close();
+      this.waitConfirm(r);
+    });
+  },
+  waitConfirm(p) {
+    const newIp = p.newIp;
+    const sameHost = !newIp || newIp === location.hostname;
+    const url = newIp ? `${location.protocol}//${newIp}${location.port ? ':' + location.port : ''}/#network` : '';
+    const m = modal({
+      title: t('Check the connection'), icon: 'clock',
+      body: `<p class="muted" style="margin-top:0">${sameHost ? t('Applying the new settings...') : t('Open the NAS on its new address and press Keep there.')}</p>
+        ${!sameHost ? `<p><a href="${esc(url)}" target="_blank" class="btn primary"><i data-i="external"></i>${esc(newIp)}</a></p>` : ''}
+        <div class="row"><span class="spinner sm"></span><span id="ncLeft"></span></div>`,
+      foot: `<button class="btn" id="ncUndo">${t('Undo')}</button><button class="btn primary" id="ncOk" ${sameHost ? '' : 'hidden'}>${t('Keep')}</button>`
+    });
+    const tick = setInterval(async () => {
+      const left = Math.max(0, p.deadline - Math.floor(Date.now() / 1000));
+      const el = m.$('#ncLeft'); if (!el) { clearInterval(tick); return; }
+      el.textContent = left + ' ' + t('seconds until undo');
+      if (left <= 0) { clearInterval(tick); m.close(); setTimeout(() => App.reload(), 4000); }
+    }, 1000);
+    m.$('#ncUndo').onclick = () => busy(m.$('#ncUndo'), async () => { clearInterval(tick); try { await api('network', { action: 'revert' }); } catch (e) { } m.close(); setTimeout(() => App.reload(), 3000); });
+    m.$('#ncOk').onclick = () => busy(m.$('#ncOk'), async () => { await api('network', { action: 'confirm' }); clearInterval(tick); m.close(); toast(t('Network saved')); App.reload(); });
+  }
+};
+
+Pages.power = {
+  async show(el) {
+    render(el, `<div class="grid g2">
+      <div class="stack">
+        <div class="card"><h3>${logoSVG(20)}${BRAND}<span class="right"><button class="btn sm ghost" id="selfCheck"><i data-i="refresh"></i>${t('Check now')}</button></span></h3><div id="selfBody"><div class="spinner sm"></div></div></div>
+        <div class="card"><h3><i data-i="download"></i>${t('System updates')}<span class="right"><button class="btn sm ghost" id="upCheck"><i data-i="refresh"></i>${t('Check now')}</button></span></h3>
+          <p class="muted small" style="margin-top:-6px">${t('Security and bug fixes for Debian, the operating system that runs under the NAS. Install them now and then.')}</p><div id="upBody"><div class="spinner sm"></div></div></div>
+      </div>
+      <div class="card"><h3><i data-i="power"></i>${t('Power')}</h3>
+        <p class="muted" style="margin-top:0">${t('Running apps and file copies are stopped.')}</p>
+        <div class="row"><button class="btn" id="pwReboot"><i data-i="restart"></i>${t('Restart')}</button><button class="btn danger" id="pwOff"><i data-i="power"></i>${t('Shut down')}</button></div></div>
+    </div>
+    <div class="card mt"><h3><i data-i="activity"></i>${t('Services')}</h3><div id="svBody"><div class="spinner sm"></div></div></div>
+    <div class="card mt"><h3><i data-i="logs"></i>${t('Logs')}<span class="right"><select id="lgUnit" style="height:32px;width:auto"><option value="">${t('Warnings and errors')}</option><option value="nasos">${BRAND}</option><option value="smbd">SMB</option><option value="nfs-server">NFS</option><option value="docker">Docker</option><option value="zfs-zed">ZFS</option><option value="smartmontools">${t('Disk health')}</option></select></span></h3><pre class="log" id="lgBody" style="max-height:420px"></pre></div>`);
+    const loadUp = async refresh => {
+      try {
+        const u = await api('system/updates' + (refresh ? '?refresh=1' : ''));
+        render($('#upBody'), `${u.reboot ? `<div class="alert warn"><i data-i="restart"></i><div>${t('Restart needed to finish an update.')}</div></div>` : ''}
+          ${u.packages && u.packages.length ? `<p style="margin-top:0"><b>${u.packages.length}</b> ${t('updates available')}</p>
+            <div class="small muted" style="max-height:160px;overflow:auto;margin-bottom:12px">${u.packages.map(p => `<div>${esc(p.Name)} <span class="dim">${esc(p.From)} → ${esc(p.To)}</span></div>`).join('')}</div>
+            <button class="btn primary" id="upRun"><i data-i="download"></i>${t('Install updates')}</button>`
+            : `<div class="row"><i data-i="check" class="ok-t"></i>${t('Your system is up to date.')}</div>`}`);
+        const b = $('#upRun'); if (b) b.onclick = () => busy(b, async () => { if (await runJob(api('system/updates', {}), t('Updates installed'))) loadUp(false); });
+      } catch (e) { $('#upBody').textContent = e.message; }
+    };
+    $('#upCheck').onclick = () => busy($('#upCheck'), () => loadUp(true));
+    const loadSelf = async check => {
+      try {
+        const u = await api('self/update' + (check ? '?check=1' : ''));
+        const notes = LANG === 'nl' && u.notesNL ? u.notesNL : u.notes;
+        render($('#selfBody'), u.newer ? `<div class="alert good"><i data-i="sparkle"></i><div class="grow"><b>${BRAND} ${esc(u.latest)} ${t('is available')}</b><div class="small muted">${t('You have')} ${esc(u.current)}</div>${notes ? `<div class="small" style="margin-top:6px;white-space:pre-line">${esc(notes)}</div>` : ''}</div></div>
+            <button class="btn primary" id="selfRun"><i data-i="download"></i>${t('Install')} ${esc(u.latest)}</button>
+            <p class="muted small">${t('Your settings, shares and apps stay. The page reloads by itself.')}</p>`
+          : `<div class="row"><i data-i="check" class="ok-t"></i><div>${t('You have the newest version')} <b>${esc(u.current)}</b>${u.error ? `<div class="dim small">${esc(tErr(u.error))}</div>` : ''}</div></div>`);
+        const b = $('#selfRun');
+        if (b) b.onclick = () => busy(b, async () => {
+          const job = await api('self/update', {});
+          const res = await Jobs.watch(job);
+          if (res.status !== 'done') { toast(t('Update failed'), 'bad'); return; }
+          App.authCard(`<h2>${t('Updating...')}</h2><p class="sub">${t('This page reconnects by itself.')}</p><div class="spinner"></div>`);
+          const want = u.latest.replace(/^v/, '');
+          const wait = setInterval(async () => { try { const h = await api('hello', undefined, { noAuth: true }); if (h.version === want) { clearInterval(wait); location.reload(); } } catch (e) { } }, 2000);
+        });
+      } catch (e) { $('#selfBody').textContent = e.message; }
+    };
+    $('#selfCheck').onclick = () => busy($('#selfCheck'), () => loadSelf(true));
+    loadSelf(false);
+    loadUp(false);
+    $('#pwReboot').onclick = async () => { if (await confirmBox({ title: t('Restart'), text: t('The NAS restarts. This takes about a minute.'), ok: t('Restart') })) { await api('system/power', { action: 'reboot' }); this.down(t('Restarting...')); } };
+    $('#pwOff').onclick = async () => { if (await confirmBox({ title: t('Shut down'), text: t('The NAS turns off. Turn it on again with the power button.'), ok: t('Shut down'), danger: true })) { await api('system/power', { action: 'shutdown' }); this.down(t('The NAS is turned off.')); } };
+    const loadSv = async () => {
+      const sv = await api('services');
+      render($('#svBody'), sv.map(s => `<div class="list-item"><span class="dot ${s.active ? 'good' : ''}"></span><div class="main"><b>${esc(t(s.name))}</b><small class="mono">${esc(s.unit)}</small></div>
+        <span class="pill ${s.active ? 'good' : ''}">${s.active ? t('Running') : t('Stopped')}</span>
+        <button class="btn sm" data-sv="${s.id}" data-a="${s.active ? 'stop' : 'start'}">${s.active ? t('Stop') : t('Start')}</button>
+        <button class="icon-btn" data-sv="${s.id}" data-a="restart" title="${t('Restart')}"><i data-i="restart"></i></button></div>`).join(''));
+      $$('[data-sv]').forEach(b => b.onclick = () => busy(b, async () => {
+        if (b.dataset.sv === 'ssh' && b.dataset.a === 'stop' && !(await confirmBox({ title: t('Stop SSH'), text: t('You can then only reach the system through this page or a screen.'), ok: t('Stop') }))) return;
+        await api('services', { id: b.dataset.sv, action: b.dataset.a }); await loadSv();
+      }));
+    };
+    loadSv().catch(e => $('#svBody').textContent = e.message);
+    const loadLog = async () => { const l = await api('logs?unit=' + encodeURIComponent($('#lgUnit').value)); const p = $('#lgBody'); p.textContent = l.join('\n') || t('(empty)'); p.scrollTop = p.scrollHeight; };
+    $('#lgUnit').onchange = loadLog; loadLog().catch(() => { });
+  },
+  down(msg) {
+    App.authCard(`<h2>${msg}</h2><p class="sub">${t('This page reconnects by itself.')}</p><div class="spinner"></div>`);
+    let sawDown = false;
+    const wait = setInterval(async () => {
+      try { await api('hello', undefined, { noAuth: true }); if (sawDown) { clearInterval(wait); location.reload(); } }
+      catch (e) { sawDown = true; }
+    }, 3000);
+  }
+};

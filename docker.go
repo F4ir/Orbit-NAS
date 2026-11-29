@@ -1,0 +1,589 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/user"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var dockerHTTP = &http.Client{
+	Timeout: 30 * time.Second,
+	Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", "/var/run/docker.sock")
+		},
+	},
+}
+
+func dockerGet(path string, v any) error {
+	resp, err := dockerHTTP.Get("http://docker" + path)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("docker: %s", strings.TrimSpace(string(b)))
+	}
+	if v == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(v)
+}
+
+func dockerPost(path string) error {
+	resp, err := dockerHTTP.Post("http://docker"+path, "application/json", nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode != 304 {
+		b, _ := io.ReadAll(resp.Body)
+		var e struct{ Message string }
+		json.Unmarshal(b, &e)
+		return fmt.Errorf("%s", e.Message)
+	}
+	return nil
+}
+
+type Container struct {
+	ID      string            `json:"id"`
+	Name    string            `json:"name"`
+	Image   string            `json:"image"`
+	State   string            `json:"state"`
+	Status  string            `json:"status"`
+	Created int64             `json:"created"`
+	Ports   []string          `json:"ports"`
+	WebPort int               `json:"webPort"`
+	Project string            `json:"project"`
+	Labels  map[string]string `json:"-"`
+}
+
+func dockerContainers() ([]Container, error) {
+	var raw []struct {
+		Id      string
+		Names   []string
+		Image   string
+		State   string
+		Status  string
+		Created int64
+		Ports   []struct {
+			IP          string
+			PrivatePort int
+			PublicPort  int
+			Type        string
+		}
+		Labels map[string]string
+	}
+	if err := dockerGet("/containers/json?all=1", &raw); err != nil {
+		return nil, err
+	}
+	out := []Container{}
+	for _, c := range raw {
+		x := Container{ID: c.Id[:12], Image: c.Image, State: c.State, Status: c.Status, Created: c.Created, Labels: c.Labels, Project: c.Labels["com.docker.compose.project"]}
+		if len(c.Names) > 0 {
+			x.Name = strings.TrimPrefix(c.Names[0], "/")
+		}
+		seen := map[string]bool{}
+		for _, p := range c.Ports {
+			if p.PublicPort == 0 {
+				continue
+			}
+			s := fmt.Sprintf("%d:%d/%s", p.PublicPort, p.PrivatePort, p.Type)
+			if !seen[s] {
+				seen[s] = true
+				x.Ports = append(x.Ports, s)
+			}
+			if x.WebPort == 0 && p.Type == "tcp" {
+				x.WebPort = p.PublicPort
+			}
+		}
+		sort.Strings(x.Ports)
+		out = append(out, x)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+func dockerRunning() bool {
+	return dockerGet("/_ping", nil) == nil
+}
+
+func apiDockerInfo(w http.ResponseWriter, r *http.Request) {
+	var info struct {
+		ServerVersion string
+		Containers    int
+		Images        int
+		DockerRootDir string
+		Driver        string
+	}
+	running := dockerGet("/info", &info) == nil
+	s := readState().Settings
+	ok(w, map[string]any{"running": running, "version": info.ServerVersion, "images": info.Images,
+		"root": info.DockerRootDir, "driver": info.Driver, "appsPath": s.AppsPath})
+}
+
+func apiContainers(w http.ResponseWriter, r *http.Request) {
+	cs, err := dockerContainers()
+	if err != nil {
+		ok(w, []Container{})
+		return
+	}
+	ok(w, cs)
+}
+
+var reCID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+
+func apiContainerAction(w http.ResponseWriter, r *http.Request) {
+	var req struct{ ID, Action string }
+	if !decode(w, r, &req) {
+		return
+	}
+	if !reCID.MatchString(req.ID) {
+		fail(w, 400, "bad id")
+		return
+	}
+	var err error
+	switch req.Action {
+	case "start", "stop", "restart", "pause", "unpause":
+		err = dockerPost("/containers/" + req.ID + "/" + req.Action)
+	case "remove":
+		rq, _ := http.NewRequest("DELETE", "http://docker/containers/"+req.ID+"?force=1", nil)
+		resp, e := dockerHTTP.Do(rq)
+		if e == nil {
+			resp.Body.Close()
+		}
+		err = e
+	default:
+		fail(w, 400, "unknown action")
+		return
+	}
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	ok(w, nil)
+}
+
+func apiContainerLogs(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if !reCID.MatchString(id) {
+		fail(w, 400, "bad id")
+		return
+	}
+	o, _ := run(15*time.Second, "docker", "logs", "--tail", "300", "--timestamps", id)
+	ok(w, map[string]string{"log": o})
+}
+
+// ---------- apps (compose projects) ----------
+
+func composeCmd() []string {
+	if _, err := run(10*time.Second, "docker", "compose", "version"); err == nil {
+		return []string{"docker", "compose"}
+	}
+	return []string{"docker-compose"}
+}
+
+var reApp = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,30}$`)
+
+func appsPath() (string, error) {
+	p := readState().Settings.AppsPath
+	if p == "" {
+		return "", fmt.Errorf("choose a folder for apps first (Apps > Settings)")
+	}
+	if _, err := os.Stat(p); err != nil {
+		return "", fmt.Errorf("apps folder %s is not available", p)
+	}
+	return p, nil
+}
+
+type App struct {
+	Name       string      `json:"name"`
+	Template   string      `json:"template"`
+	Title      string      `json:"title"`
+	Icon       string      `json:"icon"`
+	Color      string      `json:"color"`
+	State      string      `json:"state"` // running, partial, stopped
+	Containers []Container `json:"containers"`
+	WebPort    int         `json:"webPort"`
+	WebPath    string      `json:"webPath"`
+	Dir        string      `json:"dir"`
+}
+
+type appMeta struct {
+	Template string `json:"template"`
+	Title    string `json:"title"`
+	WebPort  int    `json:"webPort"`
+	WebPath  string `json:"webPath"`
+	Scheme   string `json:"scheme"`
+}
+
+func apiApps(w http.ResponseWriter, r *http.Request) {
+	out := []App{}
+	base := readState().Settings.AppsPath
+	cs, _ := dockerContainers()
+	if base != "" {
+		ents, _ := os.ReadDir(base)
+		for _, e := range ents {
+			if !e.IsDir() {
+				continue
+			}
+			dir := filepath.Join(base, e.Name())
+			if _, err := os.Stat(filepath.Join(dir, "compose.yml")); err != nil {
+				continue
+			}
+			a := App{Name: e.Name(), Title: e.Name(), Dir: dir}
+			var m appMeta
+			if b, err := os.ReadFile(filepath.Join(dir, ".app.json")); err == nil {
+				json.Unmarshal(b, &m)
+				a.Template, a.WebPort, a.WebPath = m.Template, m.WebPort, m.WebPath
+				if m.Title != "" {
+					a.Title = m.Title
+				}
+			}
+			if t := templateByID(a.Template); t != nil {
+				a.Icon, a.Color = t.Icon, t.Color
+			}
+			run, total := 0, 0
+			for _, c := range cs {
+				if c.Project == a.Name {
+					a.Containers = append(a.Containers, c)
+					total++
+					if c.State == "running" {
+						run++
+					}
+					if a.WebPort == 0 && c.WebPort != 0 {
+						a.WebPort = c.WebPort
+					}
+				}
+			}
+			switch {
+			case total == 0 || run == 0:
+				a.State = "stopped"
+			case run < total:
+				a.State = "partial"
+			default:
+				a.State = "running"
+			}
+			out = append(out, a)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
+	ok(w, out)
+}
+
+func autoVars() map[string]string {
+	gid := "100"
+	if g, err := user.LookupGroup(nasGroup); err == nil {
+		gid = g.Gid
+	}
+	tz, _ := run(5*time.Second, "timedatectl", "show", "-p", "Timezone", "--value")
+	if tz == "" {
+		tz = "UTC"
+	}
+	return map[string]string{"PUID": "65534", "PGID": gid, "TZ": tz}
+}
+
+func apiAppInstall(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Template string            `json:"template"`
+		Name     string            `json:"name"`
+		Vars     map[string]string `json:"vars"`
+		Compose  string            `json:"compose"` // custom app
+		WebPort  int               `json:"webPort"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if !reApp.MatchString(req.Name) {
+		fail(w, 400, "name: lowercase letters, numbers, - and _")
+		return
+	}
+	base, err := appsPath()
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	dir := filepath.Join(base, req.Name)
+	if _, err := os.Stat(filepath.Join(dir, "compose.yml")); err == nil {
+		fail(w, 400, "an app with this name exists")
+		return
+	}
+	meta := appMeta{Template: req.Template, Title: req.Name, WebPort: req.WebPort}
+	var compose string
+	if req.Template == "custom" || req.Template == "" {
+		compose = req.Compose
+		if !strings.Contains(compose, "services:") {
+			fail(w, 400, "compose file needs a services: section")
+			return
+		}
+		meta.Template = "custom"
+	} else {
+		t := templateByID(req.Template)
+		if t == nil {
+			fail(w, 400, "unknown app")
+			return
+		}
+		vars := autoVars()
+		vars["APPDATA"] = filepath.Join(dir, "data")
+		vars["NAME"] = req.Name
+		for _, v := range t.Vars {
+			val := strings.TrimSpace(req.Vars[v.Key])
+			if val == "" {
+				val = v.Default
+			}
+			if val == "" && v.Type == "secret" {
+				val = randHex(12)
+			}
+			if val == "" && !v.Optional {
+				fail(w, 400, v.Label+" is required")
+				return
+			}
+			switch v.Type {
+			case "port":
+				if !regexp.MustCompile(`^\d{1,5}$`).MatchString(val) {
+					fail(w, 400, v.Label+": not a port number")
+					return
+				}
+				if l, err := net.Listen("tcp", ":"+val); err != nil {
+					fail(w, 400, v.Label+" "+val+" is already in use, choose another")
+					return
+				} else {
+					l.Close()
+				}
+				if v.Key == t.WebVar {
+					fmt.Sscanf(val, "%d", &meta.WebPort)
+				}
+			case "path":
+				val = filepath.Clean(val)
+				if !strings.HasPrefix(val, "/mnt/") {
+					fail(w, 400, v.Label+": choose a folder under /mnt")
+					return
+				}
+				if _, err := os.Stat(val); err != nil {
+					if !onDataDisk(val) {
+						fail(w, 400, v.Label+": this folder would be on the system disk, is the pool connected?")
+						return
+					}
+					os.MkdirAll(val, 0777)
+					os.Chmod(val, 0777)
+				}
+			}
+			if strings.ContainsAny(val, "\n\r") {
+				fail(w, 400, "bad value")
+				return
+			}
+			vars[v.Key] = val
+		}
+		compose = t.Compose
+		// create the app data folders up front, owned by the app user
+		for _, m := range regexp.MustCompile(`\$\{APPDATA\}(/[A-Za-z0-9_.-]+)*`).FindAllString(compose, -1) {
+			sub := filepath.Join(dir, "data", strings.TrimPrefix(m, "${APPDATA}"))
+			os.MkdirAll(sub, 0775)
+			uid, _ := strconv.Atoi(vars["PUID"])
+			gid, _ := strconv.Atoi(vars["PGID"])
+			os.Chown(sub, uid, gid)
+		}
+		for k, v := range vars {
+			compose = strings.ReplaceAll(compose, "${"+k+"}", v)
+		}
+		meta.Title = t.Name
+		meta.WebPath = t.WebPath
+		if req.Name != t.ID {
+			meta.Title = t.Name + " (" + req.Name + ")"
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0775); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	// apps run as nobody:nasusers, so they must be able to write their data folder
+	av := autoVars()
+	uid, _ := strconv.Atoi(av["PUID"])
+	gid, _ := strconv.Atoi(av["PGID"])
+	os.Chown(filepath.Join(dir, "data"), uid, gid)
+	os.Chmod(filepath.Join(dir, "data"), 0775|os.ModeSetgid)
+	os.WriteFile(filepath.Join(dir, "compose.yml"), []byte(compose), 0644)
+	mb, _ := json.MarshalIndent(meta, "", "  ")
+	os.WriteFile(filepath.Join(dir, ".app.json"), mb, 0644)
+	cc := composeCmd()
+	j := startJobFunc("Install "+meta.Title, func(j *Job) error {
+		args := append(cc[1:], "-p", req.Name, "-f", filepath.Join(dir, "compose.yml"), "up", "-d", "--remove-orphans")
+		return j.execEnv(nil, dir, cc[0], args...)
+	})
+	ok(w, j)
+}
+
+func appDir(name string) (string, error) {
+	if !reApp.MatchString(name) {
+		return "", fmt.Errorf("bad name")
+	}
+	base, err := appsPath()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, name)
+	if _, err := os.Stat(filepath.Join(dir, "compose.yml")); err != nil {
+		return "", fmt.Errorf("app not found")
+	}
+	return dir, nil
+}
+
+func apiAppAction(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name       string `json:"name"`
+		Action     string `json:"action"`
+		DeleteData bool   `json:"deleteData"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	dir, err := appDir(req.Name)
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	cc := composeCmd()
+	base := append(cc[1:], "-p", req.Name, "-f", filepath.Join(dir, "compose.yml"))
+	c := func(extra ...string) []string { return append(append([]string{cc[0]}, base...), extra...) }
+	var j *Job
+	switch req.Action {
+	case "start":
+		j = startJobFunc("Start "+req.Name, func(j *Job) error { a := c("up", "-d"); return j.execEnv(nil, dir, a[0], a[1:]...) })
+	case "stop":
+		j = startJobFunc("Stop "+req.Name, func(j *Job) error { a := c("stop"); return j.execEnv(nil, dir, a[0], a[1:]...) })
+	case "restart":
+		j = startJobFunc("Restart "+req.Name, func(j *Job) error { a := c("restart"); return j.execEnv(nil, dir, a[0], a[1:]...) })
+	case "update":
+		j = startJobFunc("Update "+req.Name, func(j *Job) error {
+			a := c("pull")
+			if err := j.execEnv(nil, dir, a[0], a[1:]...); err != nil {
+				return err
+			}
+			a = c("up", "-d", "--remove-orphans")
+			if err := j.execEnv(nil, dir, a[0], a[1:]...); err != nil {
+				return err
+			}
+			j.exec("docker", "image", "prune", "-f")
+			return nil
+		})
+	case "remove":
+		j = startJobFunc("Remove "+req.Name, func(j *Job) error {
+			a := c("down", "--remove-orphans")
+			if err := j.execEnv(nil, dir, a[0], a[1:]...); err != nil {
+				return err
+			}
+			if req.DeleteData {
+				j.line("deleting " + dir)
+				return os.RemoveAll(dir)
+			}
+			// keep the data, only remove the compose file so the app disappears
+			return os.Rename(filepath.Join(dir, "compose.yml"), filepath.Join(dir, "compose.yml.removed"))
+		})
+	case "logs":
+		a := c("logs", "--tail", "300", "--no-color")
+		o, _ := run(20*time.Second, a[0], a[1:]...)
+		ok(w, map[string]string{"log": o})
+		return
+	default:
+		fail(w, 400, "unknown action")
+		return
+	}
+	ok(w, j)
+}
+
+func stopAllApps() {
+	base := readState().Settings.AppsPath
+	if base == "" {
+		return
+	}
+	cc := composeCmd()
+	ents, _ := os.ReadDir(base)
+	for _, e := range ents {
+		f := filepath.Join(base, e.Name(), "compose.yml")
+		if _, err := os.Stat(f); err == nil {
+			args := append(cc[1:], "-p", e.Name(), "-f", f, "down")
+			run(2*time.Minute, cc[0], args...)
+		}
+	}
+}
+
+func apiAppCompose(w http.ResponseWriter, r *http.Request) {
+	dir, err := appDir(r.URL.Query().Get("name"))
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "compose.yml"))
+	ok(w, map[string]string{"compose": string(b)})
+}
+
+func apiAppComposeSave(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Name, Compose string }
+	if !decode(w, r, &req) {
+		return
+	}
+	dir, err := appDir(req.Name)
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	f := filepath.Join(dir, "compose.yml")
+	old, _ := os.ReadFile(f)
+	os.WriteFile(f+".bak", old, 0644)
+	os.WriteFile(f, []byte(req.Compose), 0644)
+	cc := composeCmd()
+	args := append(cc[1:], "-p", req.Name, "-f", f, "config", "-q")
+	if o, err := run(30*time.Second, cc[0], args...); err != nil {
+		os.WriteFile(f, old, 0644)
+		fail(w, 400, "compose file is not valid: "+lastLines(o, 4))
+		return
+	}
+	j := startJobFunc("Apply "+req.Name, func(j *Job) error {
+		a := append(cc[1:], "-p", req.Name, "-f", f, "up", "-d", "--remove-orphans")
+		return j.execEnv(nil, dir, cc[0], a...)
+	})
+	ok(w, j)
+}
+
+func apiDockerSettings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		AppsPath string `json:"appsPath"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	p := filepath.Clean(req.AppsPath)
+	if !strings.HasPrefix(p, "/mnt/") {
+		fail(w, 400, "choose a folder on a pool (under /mnt)")
+		return
+	}
+	// if the path is a pool root, use a dataset "apps" so snapshots are separate
+	parts := strings.Split(strings.TrimPrefix(p, "/mnt/"), "/")
+	if len(parts) == 1 && poolExists(parts[0]) {
+		run(30*time.Second, "zfs", "create", "-p", parts[0]+"/apps")
+		p = "/mnt/" + parts[0] + "/apps"
+	}
+	if _, err := os.Stat(p); err != nil && !onDataDisk(p) {
+		fail(w, 400, "this folder would be on the system disk, is the pool connected?")
+		return
+	}
+	if err := os.MkdirAll(p, 0775); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	withState(func(s *State) error { s.Settings.AppsPath = p; return nil })
+	ok(w, map[string]string{"appsPath": p})
+}

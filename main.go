@@ -1,0 +1,132 @@
+package main
+
+import (
+	"embed"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"time"
+)
+
+//go:embed web
+var webFS embed.FS
+
+var (
+	Version = "0.3.0"
+	dataDir = "/var/lib/nasos"
+)
+
+const usage = `NAS web interface
+
+  nasos                 start the web interface (as a service)
+  nasos reset-admin     forgot your password? removes the admin account,
+                        the next visit to the web page asks for a new one
+  nasos version         show the version
+  nasos rollback        go back to the version before the last update
+`
+
+func main() {
+	addr := flag.String("addr", ":80", "http listen address")
+	tlsAddr := flag.String("tls", ":443", "https listen address (empty = off)")
+	flag.StringVar(&dataDir, "data", dataDir, "data directory")
+	dev := flag.Bool("dev", false, "dev mode: serve ./web from disk")
+	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
+	flag.Parse()
+
+	switch flag.Arg(0) {
+	case "version":
+		fmt.Println(Version)
+		return
+	case "reset-admin":
+		loadState()
+		if err := withState(func(s *State) error { s.Admins = nil; return nil }); err != nil {
+			log.Fatal(err)
+		}
+		os.Remove(sessPath())
+		// the running service keeps the state in memory: restart it
+		exec.Command("systemctl", "try-restart", "nasos").Run()
+		fmt.Println("Admin account removed. Open the web page to create a new one.")
+		fmt.Println("Your pools, shares, users and apps are not touched.")
+		return
+	case "rollback":
+		if err := rollback(); err != nil {
+			log.Fatal(err)
+		}
+		exec.Command("systemctl", "try-restart", "nasos").Run()
+		fmt.Println("The previous version is back.")
+		return
+	case "":
+	default:
+		flag.Usage()
+		os.Exit(2)
+	}
+
+	if err := os.MkdirAll(dataDir, 0700); err != nil {
+		log.Fatal(err)
+	}
+	loadState()
+	loadSessions()
+	setFlags := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
+	if st := readState().Settings; true {
+		if !setFlags["addr"] && st.HTTPPort > 0 {
+			*addr = fmt.Sprintf(":%d", st.HTTPPort)
+		}
+		if !setFlags["tls"] && st.HTTPSPort > 0 {
+			*tlsAddr = fmt.Sprintf(":%d", st.HTTPSPort)
+		}
+	}
+	go applySpindown()
+
+	mux := http.NewServeMux()
+	registerAPI(mux)
+
+	var static http.Handler
+	if *dev {
+		static = http.FileServer(http.Dir("web"))
+	} else {
+		sub, _ := fs.Sub(webFS, "web")
+		static = http.FileServer(http.FS(sub))
+	}
+	mux.Handle("/", noCache(static))
+
+	go statsLoop()
+	go snapshotLoop()
+	go updateLoop()
+
+	handler := securityHeaders(mux)
+	if *tlsAddr != "" {
+		go func() {
+			if err := serveTLS(*tlsAddr, handler); err != nil {
+				log.Printf("https not available: %v", err)
+			}
+		}()
+	}
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           httpsRedirect(*tlsAddr, handler),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	log.Printf("nasos %s listening on %s (https %s)", Version, *addr, *tlsAddr)
+	log.Fatal(srv.ListenAndServe())
+}
+
+func noCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
+	})
+}
+
+func securityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		h.ServeHTTP(w, r)
+	})
+}

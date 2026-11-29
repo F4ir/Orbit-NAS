@@ -1,0 +1,361 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+)
+
+func ok(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	if v == nil {
+		v = map[string]bool{"ok": true}
+	}
+	json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(v); err != nil {
+		fail(w, 400, "bad request: "+err.Error())
+		return false
+	}
+	return true
+}
+
+// run executes a command with a timeout and returns trimmed combined output.
+func run(timeout time.Duration, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
+	err := cmd.Run()
+	out := strings.TrimSpace(buf.String())
+	if err != nil {
+		if out == "" {
+			out = err.Error()
+		}
+		return out, fmt.Errorf("%s", out)
+	}
+	return out, nil
+}
+
+func runIn(timeout time.Duration, stdin string, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	s := strings.TrimSpace(string(out))
+	if err != nil {
+		if s == "" {
+			s = err.Error()
+		}
+		return s, fmt.Errorf("%s", s)
+	}
+	return s, nil
+}
+
+// ---- background jobs (updates, app installs, ...) ----
+
+type Job struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"` // running, done, failed
+	Log      []string `json:"log"`
+	Started  int64    `json:"started"`
+	Finished int64    `json:"finished"`
+}
+
+var (
+	jobMu sync.Mutex
+	jobs  []*Job
+)
+
+func startJob(title string, steps ...[]string) *Job {
+	j := &Job{ID: randHex(6), Title: title, Status: "running", Started: time.Now().Unix()}
+	jobMu.Lock()
+	jobs = append(jobs, j)
+	if len(jobs) > 30 {
+		jobs = jobs[len(jobs)-30:]
+	}
+	jobMu.Unlock()
+	go func() {
+		for _, st := range steps {
+			if err := j.exec(st[0], st[1:]...); err != nil {
+				j.line("ERROR: " + err.Error())
+				j.finish("failed")
+				return
+			}
+		}
+		j.finish("done")
+	}()
+	return j
+}
+
+func startJobFunc(title string, f func(j *Job) error) *Job {
+	j := &Job{ID: randHex(6), Title: title, Status: "running", Started: time.Now().Unix()}
+	jobMu.Lock()
+	jobs = append(jobs, j)
+	jobMu.Unlock()
+	go func() {
+		if err := f(j); err != nil {
+			j.line("ERROR: " + err.Error())
+			j.finish("failed")
+			return
+		}
+		j.finish("done")
+	}()
+	return j
+}
+
+func (j *Job) line(s string) {
+	jobMu.Lock()
+	j.Log = append(j.Log, s)
+	if len(j.Log) > 2000 {
+		j.Log = j.Log[len(j.Log)-2000:]
+	}
+	jobMu.Unlock()
+}
+
+func (j *Job) finish(st string) {
+	jobMu.Lock()
+	j.Status = st
+	j.Finished = time.Now().Unix()
+	jobMu.Unlock()
+}
+
+func (j *Job) exec(name string, args ...string) error {
+	return j.execEnv(nil, "", name, args...)
+}
+
+func (j *Job) execEnv(env []string, dir string, name string, args ...string) error {
+	j.line("$ " + name + " " + strings.Join(args, " "))
+	cmd := exec.Command(name, args...)
+	if env != nil {
+		cmd.Env = env
+	}
+	cmd.Dir = dir
+	// some tools (zpool) leave a helper holding stdout; don't wait for it forever
+	cmd.WaitDelay = 3 * time.Second
+	pr, pw := io.Pipe()
+	cmd.Stdout = pw
+	cmd.Stderr = pw
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(pr)
+		sc.Buffer(make([]byte, 64*1024), 1024*1024)
+		for sc.Scan() {
+			l := sc.Text()
+			// docker progress uses \r; keep the last part
+			if i := strings.LastIndex(l, "\r"); i >= 0 {
+				l = l[i+1:]
+			}
+			j.line(cleanTerm(l))
+		}
+		close(done)
+	}()
+	err := cmd.Wait()
+	pw.Close()
+	<-done
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // the command itself succeeded
+	}
+	return err
+}
+
+// cleanTerm applies backspaces and drops other control characters.
+func cleanTerm(s string) string {
+	var out []rune
+	for _, r := range s {
+		switch {
+		case r == '\b':
+			if len(out) > 0 {
+				out = out[:len(out)-1]
+			}
+		case r == '\t' || r >= 32:
+			out = append(out, r)
+		}
+	}
+	return strings.TrimRight(string(out), " ")
+}
+
+func apiJobs(w http.ResponseWriter, r *http.Request) {
+	jobMu.Lock()
+	defer jobMu.Unlock()
+	type lite struct {
+		Job
+		Log []string `json:"log"`
+	}
+	out := []lite{}
+	for i := len(jobs) - 1; i >= 0; i-- {
+		j := *jobs[i]
+		lg := j.Log
+		if len(lg) > 200 {
+			lg = lg[len(lg)-200:]
+		}
+		out = append(out, lite{Job: j, Log: append([]string{}, lg...)})
+	}
+	ok(w, out)
+}
+
+// ---- routing ----
+
+func needDisks(h handler) handler {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !features().Disks {
+			fail(w, 400, "in a container the disks are managed by the host")
+			return
+		}
+		h(w, r)
+	}
+}
+
+type handler func(w http.ResponseWriter, r *http.Request)
+
+func registerAPI(mux *http.ServeMux) {
+	open := func(pattern string, h handler) { mux.HandleFunc(pattern, h) }
+	auth := func(pattern string, h handler) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if needsSetup() {
+				fail(w, 428, "setup required")
+				return
+			}
+			if currentUser(r) == "" {
+				fail(w, 401, "not logged in")
+				return
+			}
+			// simple CSRF protection: state changing calls must be JSON with our header
+			if r.Method != "GET" && r.Header.Get("X-Nas") != "1" {
+				fail(w, 403, "missing header")
+				return
+			}
+			h(w, r)
+		})
+	}
+
+	open("GET /api/hello", func(w http.ResponseWriter, r *http.Request) {
+		s := readState()
+		ok(w, map[string]any{
+			"setup":    needsSetup(),
+			"user":     currentUser(r),
+			"version":  Version,
+			"hostname": hostname(),
+			"lang":     s.Settings.Lang,
+			"accent":   s.Settings.Accent,
+			"theme":    s.Settings.Theme,
+			"update":   currentUser(r) != "" && updateAvailable(),
+			"features": features(),
+		})
+	})
+	open("POST /api/setup", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Nas") != "1" {
+			fail(w, 403, "missing header")
+			return
+		}
+		apiSetup(w, r)
+	})
+	open("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Nas") != "1" {
+			fail(w, 403, "missing header")
+			return
+		}
+		apiLogin(w, r)
+	})
+	open("POST /api/logout", apiLogout)
+
+	auth("POST /api/account/password", apiChangeAdminPassword)
+	auth("GET /api/jobs", apiJobs)
+
+	// system
+	auth("GET /api/overview", apiOverview)
+	auth("GET /api/stats", apiStats)
+	auth("GET /api/system", apiSystem)
+	auth("POST /api/system", apiSystemSave)
+	auth("POST /api/system/power", apiPower)
+	auth("GET /api/self/update", apiSelfUpdateInfo)
+	auth("POST /api/self/update", apiSelfUpdateRun)
+	auth("GET /api/system/updates", apiUpdatesCheck)
+	auth("POST /api/system/updates", apiUpdatesRun)
+	auth("GET /api/services", apiServices)
+	auth("POST /api/services", apiServiceAction)
+	auth("GET /api/network", apiNetwork)
+	auth("POST /api/network", func(w http.ResponseWriter, r *http.Request) {
+		if !features().Network {
+			fail(w, 400, "in a container the network is set on the host")
+			return
+		}
+		apiNetworkSave(w, r)
+	})
+	auth("GET /api/logs", apiLogs)
+	auth("GET /api/machine", apiMachine)
+	auth("POST /api/machine", apiMachineSave)
+
+	// storage
+	auth("GET /api/disks", apiDisks)
+	auth("GET /api/volumes", apiVolumes)
+	auth("POST /api/folders", apiFolderCreate)
+	auth("POST /api/disks/wipe", needDisks(apiDiskWipe))
+	auth("POST /api/disks/format", needDisks(apiDiskFormat))
+	auth("POST /api/disks/unmount", apiDiskUnmount)
+	auth("POST /api/disks/smarttest", apiSmartTest)
+	auth("GET /api/pools", apiPools)
+	auth("GET /api/pools/importable", apiPoolsImportable)
+	auth("POST /api/pools/import", apiPoolImport)
+	auth("POST /api/pools", needDisks(apiPoolCreate))
+	auth("POST /api/pools/action", apiPoolAction)
+	auth("POST /api/pools/vdev", apiPoolAddVdev)
+	auth("POST /api/pools/replace", apiPoolReplace)
+	auth("GET /api/datasets", apiDatasets)
+	auth("POST /api/datasets", apiDatasetCreate)
+	auth("POST /api/datasets/edit", apiDatasetEdit)
+	auth("POST /api/datasets/delete", apiDatasetDelete)
+	auth("GET /api/snapshots", apiSnapshots)
+	auth("POST /api/snapshots", apiSnapshotCreate)
+	auth("POST /api/snapshots/action", apiSnapshotAction)
+	auth("GET /api/snaptasks", apiSnapTasks)
+	auth("POST /api/snaptasks", apiSnapTaskSave)
+	auth("POST /api/snaptasks/delete", apiSnapTaskDelete)
+	auth("GET /api/browse", apiBrowse)
+
+	// sharing
+	auth("GET /api/shares", apiShares)
+	auth("POST /api/shares", apiShareSave)
+	auth("POST /api/shares/delete", apiShareDelete)
+	auth("POST /api/shares/settings", apiShareSettings)
+	auth("GET /api/users", apiUsers)
+	auth("POST /api/users", apiUserSave)
+	auth("POST /api/users/delete", apiUserDelete)
+
+	// docker
+	auth("GET /api/docker", apiDockerInfo)
+	auth("GET /api/containers", apiContainers)
+	auth("POST /api/containers/action", apiContainerAction)
+	auth("GET /api/containers/logs", apiContainerLogs)
+	auth("GET /api/apps/catalog", apiCatalog)
+	auth("GET /api/apps", apiApps)
+	auth("POST /api/apps/install", apiAppInstall)
+	auth("POST /api/apps/action", apiAppAction)
+	auth("GET /api/apps/compose", apiAppCompose)
+	auth("POST /api/apps/compose", apiAppComposeSave)
+	auth("POST /api/docker/settings", apiDockerSettings)
+}
