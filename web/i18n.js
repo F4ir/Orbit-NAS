@@ -300,3 +300,20 @@ Object.assign(I18N.nl, {
   "{x} needs at least {y} disks": "{x} heeft minstens {y} schijven nodig", "{x} {y} is already in use, choose another": "{x} {y} is al in gebruik, kies een andere",
 });
 Object.assign(I18N.nl, { "{x} min ago": "{x} min geleden", "{x} hours ago": "{x} uur geleden", "{x} days ago": "{x} dagen geleden", "Tasks": "Taken", "Log out": "Uitloggen" });
+// added in 0.3.1
+Object.assign(I18N.nl, {
+"AI": "AI",
+"Books folder": "Map met boeken",
+"Comics folder": "Map met strips",
+"Output folder": "Map voor het resultaat",
+"MQTT port": "MQTT-poort",
+"Server name": "Servernaam",
+"World name": "Naam van de wereld",
+"Server password (5+ characters)": "Serverwachtwoord (5+ tekens)",
+"Tailscale auth key": "Tailscale-sleutel (auth key)",
+"Tunnel token (from Cloudflare)": "Tunnel-token (van Cloudflare)",
+"Write it down: you log in with it.": "Schrijf het op: hiermee log je in.",
+"Friends need it to join.": "Vrienden hebben het nodig om mee te doen.",
+"Make one at login.tailscale.com > Settings > Keys": "Maak er een op login.tailscale.com > Settings > Keys",
+"Cloudflare dashboard > Zero Trust > Networks > Tunnels": "Cloudflare-dashboard > Zero Trust > Networks > Tunnels"
+});

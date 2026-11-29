@@ -9,8 +9,8 @@ keys = set(re.findall(r"\bt\('((?:[^'\\]|\\.)*)'\)", src))
 keys |= set(re.findall(r'\bt\("((?:[^"\\]|\\.)*)"\)', src))
 keys |= set(re.findall(r"(?:label|group|desc): '([^']+)'", open('web/app.js').read() + open('web/pages/storage.js').read()))
 keys |= set(re.findall(r"\['(?:dark|light|auto)', '([A-Za-z]+)'\]", src))
-cat = open('catalog.go').read()
-keys |= set(re.findall(r'(?:Label|Help|Category): "([^"]+)"', cat))
+cat = open('catalog.go').read() + open('catalog2.go').read()
+keys |= set(re.findall(r'(?:Label|Help|Category|Desc): "([^"]+)"', cat))
 keys |= set(re.findall(r'\{"[a-z]+", "([^"]+)", "[a-z0-9-]+"\}', open('system.go').read()))
 # backend error messages shown to the user
 for f in glob.glob('*.go'):

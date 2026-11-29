@@ -189,13 +189,14 @@ Pages.store = {
     let name = c.id; for (let i = 2; used.has(name); i++) name = c.id + i;
     const guess = { MEDIA: base + '/media', DOWNLOADS: base + '/downloads', PHOTOS: base + '/photos', DATA: base + '/cloud', MUSIC: base + '/media/music', BOOKS: base + '/media/audiobooks', SYNC: base + '/sync', ROOT: base, DOCS: base + '/documents', SOURCE: base, PROJECTS: base + '/projects' };
     const vars = c.vars.filter(v => v.type !== 'secret');
+    const rnd = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), b => 'abcdefghjkmnpqrstuvwxyzACDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 54]).join('');
     const m = modal({
       title: t('Install') + ' ' + c.name, icon: 'download', size: 'lg',
       body: `<div class="row" style="margin-bottom:16px">${appIcon({ ...c, title: c.name })}<div class="muted">${esc(LANG === 'nl' && c.descNL ? c.descNL : t(c.desc))}</div></div>
         ${field(t('Name'), `<input type="text" id="inName" value="${esc(name)}">`, t('Lowercase, used for the folder and containers'))}
         <div class="grid g2">${vars.map(v => field(t(v.label) + (v.optional ? ` <span class="dim">(${t('optional')})</span>` : ''),
           v.type === 'path' ? `<div class="input-row"><input type="text" data-v="${v.key}" value="${esc(v.default || guess[v.key] || '')}"><button class="btn" data-pick="${v.key}"><i data-i="folder"></i></button></div>`
-            : `<input type="${v.type === 'port' ? 'number' : 'text'}" data-v="${v.key}" value="${esc(v.default || '')}">`, v.help ? t(v.help) : '')).join('')}</div>
+            : `<input type="${v.type === 'port' ? 'number' : 'text'}" data-v="${v.key}" value="${esc(v.default || (v.type === 'password' ? rnd() : ''))}" ${v.type === 'password' ? 'class="mono"' : ''}>`, v.help ? t(v.help) : '')).join('')}</div>
         ${c.vars.some(v => v.type === 'secret') ? `<div class="alert info"><i data-i="lock"></i><div>${t('Passwords and keys for this app are made for you.')}</div></div>` : ''}
         <div class="muted small">${t('App data goes to')} <span class="mono">${esc(path)}/&lt;${t('name')}&gt;</span></div>`,
       foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="inOk"><i data-i="download"></i>${t('Install')}</button>`

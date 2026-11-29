@@ -5,7 +5,7 @@ import "net/http"
 type TVar struct {
 	Key      string `json:"key"`
 	Label    string `json:"label"`
-	Type     string `json:"type"` // port, path, text, secret
+	Type     string `json:"type"` // port, path, text, secret (hidden, made for you), password (shown, made for you)
 	Default  string `json:"default"`
 	Optional bool   `json:"optional"`
 	Help     string `json:"help"`
@@ -62,9 +62,7 @@ var catalog = []Template{
       - ${MEDIA}:/media
     ports:
       - ${PORT}:8096
-    devices:
-      - /dev/dri:/dev/dri
-    restart: unless-stopped
+${DRI}    restart: unless-stopped
 `},
 	{ID: "plex", Name: "Plex", Category: "Media", Icon: "plex", Color: "#ebaf00", Popular: true, WebVar: "PORT", WebPath: "/web",
 		Desc: "Popular media server with apps for every TV.", DescNL: "Bekende mediaserver met apps voor elke tv.",
@@ -80,9 +78,7 @@ var catalog = []Template{
     volumes:
       - ${APPDATA}/config:/config
       - ${MEDIA}:/media
-    devices:
-      - /dev/dri:/dev/dri
-    restart: unless-stopped
+${DRI}    restart: unless-stopped
 `},
 	{ID: "immich", Name: "Immich", Category: "Photos", Icon: "immich", Color: "#4250af", Popular: true, WebVar: "PORT",
 		Desc: "Your own Google Photos: backup photos from your phone.", DescNL: "Je eigen Google Foto's: backup van je telefoonfoto's.",
@@ -188,7 +184,7 @@ var catalog = []Template{
 `},
 	{ID: "pihole", Name: "Pi-hole", Category: "Network", Icon: "pihole", Color: "#96060c", WebVar: "PORT", WebPath: "/admin",
 		Desc: "Network-wide ad blocker.", DescNL: "Reclameblokker voor je hele netwerk.",
-		Vars: []TVar{port("8053"), {Key: "PASS", Label: "Admin password", Type: "secret"}},
+		Vars: []TVar{port("8053"), {Key: "PASS", Label: "Admin password", Type: "password", Help: "Write it down: you log in with it."}},
 		Compose: `services:
   pihole:
     image: pihole/pihole:latest
@@ -524,7 +520,7 @@ var catalog = []Template{
 `},
 	{ID: "code", Name: "VS Code (browser)", Category: "Tools", Icon: "vscodium", Color: "#2f80ed", WebVar: "PORT",
 		Desc: "Code editor in your browser.", DescNL: "Code-editor in je browser.",
-		Vars: []TVar{port("8444"), {Key: "PROJECTS", Label: "Projects folder", Type: "path"}, {Key: "PASS", Label: "Password", Type: "secret"}},
+		Vars: []TVar{port("8444"), {Key: "PROJECTS", Label: "Projects folder", Type: "path"}, {Key: "PASS", Label: "Password", Type: "password", Help: "Write it down: you log in with it."}},
 		Compose: `services:
   code-server:
     image: lscr.io/linuxserver/code-server:latest

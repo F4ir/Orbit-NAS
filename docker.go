@@ -344,8 +344,8 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 			if val == "" {
 				val = v.Default
 			}
-			if val == "" && v.Type == "secret" {
-				val = randHex(12)
+			if val == "" && (v.Type == "secret" || v.Type == "password") {
+				val = randHex(8)
 			}
 			if val == "" && !v.Optional {
 				fail(w, 400, v.Label+" is required")
@@ -388,6 +388,12 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 			vars[v.Key] = val
 		}
 		compose = t.Compose
+		// give the app the graphics card for video transcoding, only when there is one
+		dri := ""
+		if _, err := os.Stat("/dev/dri"); err == nil {
+			dri = "    devices:\n      - /dev/dri:/dev/dri\n"
+		}
+		compose = strings.ReplaceAll(compose, "${DRI}", dri)
 		// create the app data folders up front, owned by the app user
 		for _, m := range regexp.MustCompile(`\$\{APPDATA\}(/[A-Za-z0-9_.-]+)*`).FindAllString(compose, -1) {
 			sub := filepath.Join(dir, "data", strings.TrimPrefix(m, "${APPDATA}"))
