@@ -486,3 +486,33 @@ Object.assign(I18N.fr, {
 });
 Object.assign(I18N.fr, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "Lors de la première configuration d'AdGuard, gardez le port web sur 3000, sinon cette page ne marche plus."});
 Object.assign(I18N.fr, {"Send key": "Envoyer une touche", "file": "fichier"});
+
+// 0.5.5: recycle bin
+Object.assign(I18N.fr, {
+"1 hour ago": "il y a 1 heure",
+"Delete for good": "Supprimer définitivement",
+"Empty": "Vider",
+"Empty automatically": "Vider automatiquement",
+"Empty recycle bin": "Vider la corbeille",
+"Files deleted from a share land here first.": "Les fichiers supprimés d'un partage arrivent d'abord ici.",
+"Files deleted from your computer go to the Recycle bin page first, so you can put them back.": "Les fichiers supprimés depuis votre ordinateur vont d'abord dans la page Corbeille, pour pouvoir les remettre.",
+"Files that are longer in the recycle bin than this are removed for good, so your disk does not fill up.": "Les fichiers plus anciens dans la corbeille sont supprimés définitivement, pour ne pas remplir le disque.",
+"Keep deleted files for": "Garder les fichiers supprimés pendant",
+"No recycle bin yet": "Pas encore de corbeille",
+"Put back": "Remettre",
+"Recycle bin emptied": "Corbeille vidée",
+"They stay until you empty the bin.": "Ils restent jusqu'à ce que vous vidiez la corbeille.",
+"Turn on the recycle bin for a share (Shares > Edit > Extra). Files deleted from your computer then land here first.": "Activez la corbeille pour un partage (Partages > Modifier > Extra). Les fichiers supprimés depuis votre ordinateur arrivent alors d'abord ici.",
+"choose a number of days": "choisissez un nombre de jours",
+"deleted": "supprimé",
+"item not found": "introuvable",
+"main folder": "dossier principal",
+"year": "an",
+"yesterday": "hier",
+"Recycle bin": "Corbeille",
+"They are removed for good after {x} days.": "Ils sont supprimés définitivement après {x} jours.",
+"And {x} more.": "Et {x} de plus.",
+"{x} put back": "{x} remis",
+"{x} items are deleted for good. This cannot be undone.": "{x} éléments sont supprimés définitivement. C'est irréversible.",
+"Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Tout le contenu de la corbeille de {x} est supprimé définitivement. C'est irréversible."
+});

@@ -68,7 +68,7 @@ Pages.shares = {
           </div>
         </div>
         <div data-pane="extra" hidden>
-          ${sw('shBin', t('Recycle bin'), t('Deleted files go to a .recycle folder first.'), x.recycleBin)}
+          ${sw('shBin', t('Recycle bin'), t('Files deleted from your computer go to the Recycle bin page first, so you can put them back.'), x.recycleBin)}
           ${sw('shTm', t('Time Machine'), t('Mac computers can back up to this share.'), x.timeMachine)}
           ${sw('shHid', t('Hidden'), t('Not shown in the network list, open it by name.'), x.hidden)}
           ${field(t('Description'), `<input type="text" id="shCom" value="${esc(x.comment || '')}">`)}

@@ -486,3 +486,33 @@ Object.assign(I18N.es, {
 });
 Object.assign(I18N.es, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "En la primera configuración de AdGuard, deja el puerto web en 3000 o esta página dejará de funcionar."});
 Object.assign(I18N.es, {"Send key": "Enviar tecla", "file": "archivo"});
+
+// 0.5.5: recycle bin
+Object.assign(I18N.es, {
+"1 hour ago": "hace 1 hora",
+"Delete for good": "Eliminar para siempre",
+"Empty": "Vaciar",
+"Empty automatically": "Vaciar automáticamente",
+"Empty recycle bin": "Vaciar la papelera",
+"Files deleted from a share land here first.": "Los archivos eliminados de una carpeta compartida llegan primero aquí.",
+"Files deleted from your computer go to the Recycle bin page first, so you can put them back.": "Los archivos eliminados desde tu ordenador van primero a la página Papelera, para poder recuperarlos.",
+"Files that are longer in the recycle bin than this are removed for good, so your disk does not fill up.": "Los archivos que llevan más tiempo en la papelera se eliminan para siempre, para que el disco no se llene.",
+"Keep deleted files for": "Guardar archivos eliminados durante",
+"No recycle bin yet": "Aún no hay papelera",
+"Put back": "Restaurar",
+"Recycle bin emptied": "Papelera vaciada",
+"They stay until you empty the bin.": "Se quedan hasta que vacíes la papelera.",
+"Turn on the recycle bin for a share (Shares > Edit > Extra). Files deleted from your computer then land here first.": "Activa la papelera en una carpeta compartida (Compartidas > Editar > Extra). Los archivos eliminados desde tu ordenador llegarán primero aquí.",
+"choose a number of days": "elige un número de días",
+"deleted": "eliminado",
+"item not found": "no encontrado",
+"main folder": "carpeta principal",
+"year": "año",
+"yesterday": "ayer",
+"Recycle bin": "Papelera",
+"They are removed for good after {x} days.": "Se eliminan para siempre después de {x} días.",
+"And {x} more.": "Y {x} más.",
+"{x} put back": "{x} restaurados",
+"{x} items are deleted for good. This cannot be undone.": "{x} elementos se eliminan para siempre. No se puede deshacer.",
+"Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Todo lo de la papelera de {x} se elimina para siempre. No se puede deshacer."
+});

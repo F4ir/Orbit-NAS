@@ -487,3 +487,33 @@ Object.assign(I18N.de, {
 });
 Object.assign(I18N.de, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "Lass bei der ersten Einrichtung von AdGuard den Web-Port auf 3000, sonst funktioniert diese Seite nicht mehr."});
 Object.assign(I18N.de, {"Send key": "Taste senden", "file": "Datei"});
+
+// 0.5.5: recycle bin
+Object.assign(I18N.de, {
+"1 hour ago": "vor 1 Stunde",
+"Delete for good": "Endgültig löschen",
+"Empty": "Leeren",
+"Empty automatically": "Automatisch leeren",
+"Empty recycle bin": "Papierkorb leeren",
+"Files deleted from a share land here first.": "Aus einer Freigabe gelöschte Dateien landen zuerst hier.",
+"Files deleted from your computer go to the Recycle bin page first, so you can put them back.": "Vom Computer gelöschte Dateien landen zuerst auf der Seite Papierkorb, damit du sie zurückholen kannst.",
+"Files that are longer in the recycle bin than this are removed for good, so your disk does not fill up.": "Dateien, die länger im Papierkorb liegen, werden endgültig gelöscht, damit die Festplatte nicht voll läuft.",
+"Keep deleted files for": "Gelöschte Dateien behalten für",
+"No recycle bin yet": "Noch kein Papierkorb",
+"Put back": "Zurücklegen",
+"Recycle bin emptied": "Papierkorb geleert",
+"They stay until you empty the bin.": "Sie bleiben, bis du den Papierkorb leerst.",
+"Turn on the recycle bin for a share (Shares > Edit > Extra). Files deleted from your computer then land here first.": "Schalte den Papierkorb für eine Freigabe ein (Freigaben > Bearbeiten > Extra). Vom Computer gelöschte Dateien landen dann zuerst hier.",
+"choose a number of days": "wähle eine Anzahl Tage",
+"deleted": "gelöscht",
+"item not found": "nicht gefunden",
+"main folder": "Hauptordner",
+"year": "Jahr",
+"yesterday": "gestern",
+"Recycle bin": "Papierkorb",
+"They are removed for good after {x} days.": "Nach {x} Tagen werden sie endgültig gelöscht.",
+"And {x} more.": "Und {x} weitere.",
+"{x} put back": "{x} zurückgelegt",
+"{x} items are deleted for good. This cannot be undone.": "{x} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
+"Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Alles im Papierkorb von {x} wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden."
+});

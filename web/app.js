@@ -13,6 +13,7 @@ const NAV = [
   { group: 'Files' },
   { id: 'files', icon: 'folder', label: 'Files' },
   { id: 'links', icon: 'external', label: 'Share links' },
+  { id: 'recycle', icon: 'trash', label: 'Recycle bin' },
   { group: 'Advanced' },
   { id: 'snapshots', icon: 'camera', label: 'Snapshots' },
   { id: 'datasets', icon: 'layers', label: 'Datasets' },

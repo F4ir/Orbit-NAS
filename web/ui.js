@@ -41,7 +41,9 @@ function ago(unix) {
   const s = Math.max(0, Date.now() / 1000 - unix);
   if (s < 60) return t('just now');
   if (s < 3600) return tf('{x} min ago', Math.floor(s / 60));
+  if (s < 7200) return t('1 hour ago');
   if (s < 86400) return tf('{x} hours ago', Math.floor(s / 3600));
+  if (s < 172800) return t('yesterday');
   return tf('{x} days ago', Math.floor(s / 86400));
 }
 function parseSize(s) {

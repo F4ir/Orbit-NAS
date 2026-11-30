@@ -64,6 +64,7 @@ type Settings struct {
 	HTTPPort    int            `json:"httpPort"`
 	HTTPSPort   int            `json:"httpsPort"`
 	Spindown    map[string]int `json:"spindown"`
+	RecycleDays int            `json:"recycleDays"` // 0 = 30 days, -1 = never empty by itself
 	ShareOnline bool           `json:"shareOnline"` // share links work from the internet
 	ShareToken  string         `json:"shareToken"`  // own Cloudflare tunnel (empty = quick tunnel)
 	ShareHost   string         `json:"shareHost"`

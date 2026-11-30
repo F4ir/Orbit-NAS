@@ -550,3 +550,33 @@ Object.assign(I18N.nl, {
 });
 Object.assign(I18N.nl, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "Laat bij de eerste setup van AdGuard de webpoort op 3000 staan, anders werkt deze pagina niet meer."});
 Object.assign(I18N.nl, {"Send key": "Toets sturen", "file": "bestand"});
+
+// 0.5.5: recycle bin
+Object.assign(I18N.nl, {
+"1 hour ago": "1 uur geleden",
+"Delete for good": "Definitief verwijderen",
+"Empty": "Leegmaken",
+"Empty automatically": "Vanzelf leegmaken",
+"Empty recycle bin": "Prullenbak leegmaken",
+"Files deleted from a share land here first.": "Bestanden die je in een gedeelde map verwijdert, komen eerst hier.",
+"Files deleted from your computer go to the Recycle bin page first, so you can put them back.": "Bestanden die je vanaf je computer verwijdert, gaan eerst naar de pagina Prullenbak, zodat je ze kunt terugzetten.",
+"Files that are longer in the recycle bin than this are removed for good, so your disk does not fill up.": "Bestanden die langer in de prullenbak liggen, worden definitief verwijderd, zodat je schijf niet volloopt.",
+"Keep deleted files for": "Verwijderde bestanden bewaren",
+"No recycle bin yet": "Nog geen prullenbak",
+"Put back": "Terugzetten",
+"Recycle bin emptied": "Prullenbak leeggemaakt",
+"They stay until you empty the bin.": "Ze blijven staan tot je de prullenbak leegmaakt.",
+"Turn on the recycle bin for a share (Shares > Edit > Extra). Files deleted from your computer then land here first.": "Zet de prullenbak aan bij een gedeelde map (Gedeelde mappen > Bewerken > Extra). Bestanden die je vanaf je computer verwijdert, komen dan eerst hier.",
+"choose a number of days": "kies een aantal dagen",
+"deleted": "verwijderd",
+"item not found": "niet gevonden",
+"main folder": "hoofdmap",
+"year": "jaar",
+"yesterday": "gisteren",
+"Recycle bin": "Prullenbak",
+"They are removed for good after {x} days.": "Na {x} dagen worden ze definitief verwijderd.",
+"And {x} more.": "En nog {x}.",
+"{x} put back": "{x} teruggezet",
+"{x} items are deleted for good. This cannot be undone.": "{x} items worden definitief verwijderd. Dit kan niet ongedaan worden.",
+"Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Alles in de prullenbak van {x} wordt definitief verwijderd. Dit kan niet ongedaan worden."
+});
