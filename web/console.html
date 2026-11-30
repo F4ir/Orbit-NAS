@@ -6,27 +6,113 @@
 <title>Screen</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <style>
-  html, body { margin: 0; height: 100%; background: #0b0b10; color: #ececf3; font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 13px; }
-  #bar { height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #15151e; border-bottom: 1px solid #262633; }
-  #bar b { margin-right: auto; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b6b80; }
-  .dot.on { background: #34d399; }
-  button { font: inherit; color: #ececf3; background: #1b1b26; border: 1px solid #31313f; border-radius: 8px; padding: 6px 11px; cursor: pointer; }
-  button:hover { background: #232331; }
-  select { font: inherit; color: #ececf3; background: #1b1b26; border: 1px solid #31313f; border-radius: 8px; padding: 6px 8px; cursor: pointer; }
-  #screen { position: absolute; top: 43px; left: 0; right: 0; bottom: 0; }
-  #msg { position: absolute; inset: 43px 0 0 0; display: grid; place-items: center; color: #9a9aae; pointer-events: none; }
+  :root { --acc: #8b5cf6; --acc2: #a78bfa; --acc-bg: rgba(139,92,246,.16); --on-acc: #fff; --bar: 52px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #08080c; color: #ececf3; font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 13px; -webkit-font-smoothing: antialiased; overflow: hidden; }
+  svg { width: 17px; height: 17px; flex: none; display: block; }
+
+  #bar { position: absolute; top: 0; left: 0; right: 0; height: var(--bar); z-index: 5; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px;
+         background: rgba(20,20,29,.82); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); border-bottom: 1px solid rgba(255,255,255,.07);
+         transition: transform .25s ease, opacity .25s ease; }
+  .who { display: flex; align-items: center; gap: 11px; min-width: 0; margin-right: auto; }
+  .who img { width: 26px; height: 26px; }
+  .who .txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+  .who .name { font-weight: 650; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who .sub { color: #8d8da3; font-size: 12px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #6b6b80; flex: none; }
+  .dot.on { background: #34d399; box-shadow: 0 0 0 3px rgba(52,211,153,.18); }
+  .dot.wait { background: #fbbf24; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  .grp { display: flex; align-items: center; gap: 2px; padding: 3px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); border-radius: 11px; }
+  .b { font: inherit; color: #d4d4e0; background: transparent; border: 0; border-radius: 8px; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; white-space: nowrap; }
+  .b:hover, .b.open { background: rgba(255,255,255,.08); color: #fff; }
+  .b.icon { width: 34px; padding: 0; justify-content: center; }
+  .b i { display: flex; }
+  .b .chev { opacity: .55; margin-left: -3px; transform: rotate(90deg); }
+  .b .chev svg { width: 13px; height: 13px; }
+  .b.open .chev { transform: rotate(-90deg); }
+
+  .pop { position: absolute; top: calc(var(--bar) - 4px); z-index: 6; min-width: 210px; padding: 6px; background: #17171f; border: 1px solid #2a2a37; border-radius: 13px;
+         box-shadow: 0 18px 50px rgba(0,0,0,.55); display: none; }
+  .pop.show { display: block; animation: drop .14s ease; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
+  .pop h6 { margin: 6px 8px 6px; font-size: 11px; font-weight: 600; color: #7c7c92; text-transform: uppercase; letter-spacing: .06em; }
+  .pop .item { width: 100%; font: inherit; color: #e4e4ee; background: none; border: 0; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left; }
+  .pop .item:hover { background: rgba(255,255,255,.07); }
+  .pop .item.bad { color: #f87171; }
+  .pop .item.bad:hover { background: rgba(248,113,113,.12); }
+  .pop .item.sure { background: #f87171; color: #18181b; }
+  .pop .item[disabled] { opacity: .35; pointer-events: none; }
+  .pop hr { border: 0; border-top: 1px solid #262632; margin: 5px 2px; }
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 2px 4px 6px; }
+  .chips.wide { grid-template-columns: repeat(2, 1fr); }
+  .chip { font: inherit; font-size: 12px; color: #e4e4ee; background: #20202b; border: 1px solid #2d2d3a; border-bottom-width: 2px; border-radius: 7px; padding: 6px 4px; cursor: pointer; white-space: nowrap; }
+  .chip:hover { border-color: var(--acc); color: #fff; }
+  .chip:active { transform: translateY(1px); }
+
+  #screen { position: absolute; top: var(--bar); left: 0; right: 0; bottom: 0; }
+  #msg { position: absolute; inset: var(--bar) 0 0 0; display: grid; place-items: center; pointer-events: none; }
+  .card { pointer-events: auto; text-align: center; padding: 28px 30px 24px; background: #13131b; border: 1px solid #24242f; border-radius: 18px; max-width: 360px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+  .card .ic { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 14px; display: grid; place-items: center; background: var(--acc-bg); color: var(--acc2); }
+  .card .ic svg { width: 24px; height: 24px; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+  .card p { margin: 0 0 18px; color: #9a9aae; line-height: 1.5; }
+  .card .row { display: flex; gap: 8px; justify-content: center; }
+  .btn { font: inherit; font-weight: 550; height: 36px; padding: 0 15px; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: #e4e4ee; background: #1f1f2a; border: 1px solid #30303e; white-space: nowrap; }
+  .btn:hover { background: #272734; }
+  .btn.pri { background: var(--acc); border-color: transparent; color: var(--on-acc); }
+  .btn.pri:hover { filter: brightness(1.1); }
+  .spin { width: 30px; height: 30px; border-radius: 50%; border: 3px solid rgba(255,255,255,.1); border-top-color: var(--acc); animation: rot .8s linear infinite; margin: 0 auto 14px; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  /* full screen: the bar floats and hides, move the mouse to the top to see it */
+  body.fs #screen, body.fs #msg { top: 0; }
+  body.fs #bar { top: 10px; left: 50%; right: auto; width: min(860px, calc(100% - 20px)); transform: translateX(-50%); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+  body.fs.hide #bar { transform: translate(-50%, calc(-100% - 14px)); opacity: 0; }
+  body.fs .pop { top: calc(var(--bar) + 14px); }
+
+  @media (max-width: 720px) {
+    .lbl { display: none; }
+    .b { padding: 0 9px; }
+    .who .sub { display: none; }
+  }
 </style>
 </head>
 <body>
-<div id="bar"><b><span class="dot" id="dot"></span><span id="title"></span></b>
-  <select id="keys" title="Keys"></select>
-  <button id="cad">Ctrl+Alt+Del</button>
-  <button id="full"></button>
-  <button id="again"></button>
+<div id="bar">
+  <div class="who">
+    <img src="logo.svg" alt="">
+    <div class="txt"><span class="name" id="title"></span><span class="sub"><span class="dot" id="dot"></span><span id="state"></span></span></div>
+  </div>
+  <div class="grp">
+    <button class="b" id="keysBtn" data-pop="keysPop"><i data-i="keyboard"></i><span class="lbl" data-t="Send key"></span><i data-i="chevron" class="chev"></i></button>
+    <button class="b" id="cad"><span>Ctrl+Alt+Del</span></button>
+  </div>
+  <div class="grp">
+    <button class="b" id="powBtn" data-pop="powPop"><i data-i="power"></i><span class="lbl" data-t="Power"></span><i data-i="chevron" class="chev"></i></button>
+  </div>
+  <div class="grp">
+    <button class="b icon" id="full"><i data-i="expand"></i></button>
+    <button class="b icon" id="again"><i data-i="refresh"></i></button>
+  </div>
+</div>
+<div class="pop" id="keysPop">
+  <h6 data-t="Keys"></h6>
+  <div class="chips wide" id="combos"></div>
+  <h6 data-t="Function keys"></h6>
+  <div class="chips" id="fkeys"></div>
+</div>
+<div class="pop" id="powPop">
+  <button class="item" data-a="start"><i data-i="play"></i><span data-t="Start"></span></button>
+  <button class="item" data-a="shutdown"><i data-i="stop"></i><span data-t="Shut down"></span></button>
+  <button class="item" data-a="reboot"><i data-i="restart"></i><span data-t="Restart"></span></button>
+  <hr>
+  <button class="item bad" data-a="poweroff"><i data-i="power"></i><span data-t="Force off"></span></button>
 </div>
 <div id="screen"></div>
 <div id="msg"></div>
+<script src="icons.js"></script>
 <script src="i18n.js"></script>
 <script src="i18n-de.js"></script>
 <script src="i18n-fr.js"></script>
@@ -34,30 +120,117 @@
 <script type="module">
 import RFB from './novnc/core/rfb.js';
 const name = new URLSearchParams(location.search).get('vm') || '';
-fetch('/api/hello').then(r => r.json()).then(h => { setLang(h.lang || (navigator.language || 'en').slice(0, 2)); labels(); });
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// same accent colour as the rest of Orbit
+const ACC = { violet: ['#8b5cf6', '#a78bfa'], indigo: ['#6366f1', '#a5b4fc'], blue: ['#3b82f6', '#93c5fd'], sky: ['#0ea5e9', '#7dd3fc'], cyan: ['#06b6d4', '#67e8f9'], teal: ['#14b8a6', '#5eead4'],
+  green: ['#22c55e', '#86efac'], lime: ['#84cc16', '#bef264'], yellow: ['#eab308', '#fde047'], orange: ['#f97316', '#fdba74'], red: ['#ef4444', '#fca5a5'], pink: ['#ec4899', '#f9a8d4'], rose: ['#f43f5e', '#fda4af'], slate: ['#64748b', '#cbd5e1'] };
+function look(accent) {
+  const [a, a2] = ACC[accent] || ACC.violet, r = document.documentElement.style;
+  r.setProperty('--acc', a); r.setProperty('--acc2', a2);
+  r.setProperty('--acc-bg', `rgba(${[1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)).join(',')},.16)`);
+  r.setProperty('--on-acc', ['yellow', 'lime'].includes(accent) ? '#18181b' : '#fff');
+}
+try { look(JSON.parse(localStorage.getItem('nasLook') || '{}').accent); } catch (e) { }
+
+let vmState = '', connected = false, live = false, rfb;
 function labels() {
-  $('full').textContent = t('Full screen'); $('again').textContent = t('Reconnect');
-  try { keysLabel(); } catch (e) { } // not ready on the first call
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
+  $('cad').title = t('Send Ctrl+Alt+Del');
+  $('full').title = t(document.fullscreenElement ? 'Exit full screen' : 'Full screen');
+  $('again').title = t('Reconnect');
   document.title = name + ' - ' + t('Screen');
+  status();
 }
-$('title').textContent = name; labels();
-let rfb;
+function status() {
+  const on = vmState === 'running';
+  $('dot').className = 'dot' + (connected ? ' on' : (on ? ' wait' : ''));
+  $('state').textContent = connected ? t('Connected') : vmState ? (on ? t('Running') : t('Off')) : '';
+  document.querySelectorAll('#powPop [data-a]').forEach(b => b.disabled = vmState ? (b.dataset.a === 'start') === on : false);
+}
+$('title').textContent = name;
+hydrateIcons();
+labels();
+fetch('/api/hello').then(r => r.json()).then(h => { setLang(h.lang || (navigator.language || 'en').slice(0, 2)); if (h.accent) look(h.accent); labels(); });
+
+async function refreshState() {
+  try {
+    const r = await (await fetch('/api/vms', { headers: { 'X-Nas': '1' } })).json();
+    const v = (r.vms || []).find(x => x.name === name);
+    vmState = v ? v.state : '';
+  } catch (e) { }
+  status();
+  return vmState;
+}
+
+// the message in the middle of the screen
+function card(kind) {
+  const m = $('msg');
+  if (!kind) { m.innerHTML = ''; return; }
+  if (kind === 'wait') { m.innerHTML = `<div class="card"><div class="spin"></div><p style="margin:0">${esc(t('Connecting...'))}</p></div>`; return; }
+  const off = kind === 'off';
+  m.innerHTML = `<div class="card"><div class="ic">${icon(off ? 'power' : 'monitor')}</div>
+    <h3>${esc(off ? t('The VM is off') : t('No connection to the screen'))}</h3>
+    <p>${esc(off ? t('Start the VM to see its screen.') : t('The VM is running, but the screen did not answer. Try again.'))}</p>
+    <div class="row">${off ? `<button class="btn pri" id="mStart">${icon('play')}${esc(t('Start'))}</button>` : ''}
+    <button class="btn${off ? '' : ' pri'}" id="mAgain">${icon('refresh')}${esc(t('Reconnect'))}</button></div></div>`;
+  $('mAgain').onclick = reconnect;
+  if (off) $('mStart').onclick = () => act('start', $('mStart'));
+}
+
 function connect() {
-  $('msg').textContent = t('Connecting...');
+  card('wait');
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/vms/console?name=' + encodeURIComponent(name);
-  rfb = new RFB($('screen'), url);
+  rfb = new RFB($('screen'), url); live = true;
   rfb.scaleViewport = true;
-  rfb.background = '#0b0b10';
+  rfb.background = '#08080c';
   rfb.focusOnClick = true;
-  rfb.addEventListener('connect', () => { $('msg').textContent = ''; $('dot').classList.add('on'); grab(); });
-  rfb.addEventListener('disconnect', () => { $('dot').classList.remove('on'); $('msg').textContent = t('The screen is closed. Is the VM running?'); });
+  rfb.addEventListener('connect', () => { connected = true; vmState = 'running'; card(); status(); grab(); });
+  rfb.addEventListener('disconnect', async () => {
+    connected = false; live = false; status();
+    card((await refreshState()) === 'running' ? 'lost' : 'off');
+  });
 }
+function reconnect() { try { if (rfb && live) rfb.disconnect(); } catch (e) { } connect(); }
+
+async function act(a, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/vms/action', { method: 'POST', headers: { 'X-Nas': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ name, action: a }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.statusText); }
+  } catch (e) { alert(e.message); if (btn) btn.disabled = false; return; }
+  if (a === 'start') { card('wait'); setTimeout(reconnect, 1500); }
+  setTimeout(refreshState, 1500);
+}
+
+// pop-up menus in the bar
+function closePops() { document.querySelectorAll('.pop.show').forEach(p => p.classList.remove('show')); document.querySelectorAll('.b.open').forEach(b => b.classList.remove('open')); resetSure(); }
+document.querySelectorAll('[data-pop]').forEach(b => b.addEventListener('click', e => {
+  e.stopPropagation();
+  const p = $(b.dataset.pop), was = p.classList.contains('show');
+  closePops();
+  if (was) return;
+  if (b.id === 'powBtn') refreshState();
+  const r = b.getBoundingClientRect();
+  p.classList.add('show'); b.classList.add('open');
+  p.style.left = Math.max(8, Math.min(r.left, innerWidth - p.offsetWidth - 8)) + 'px';
+}));
+// capture: the VM screen stops mouse events from going further
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('[data-pop]')) closePops(); }, true);
+
+// power menu: force off needs a second click
+const resetSure = () => { const b = document.querySelector('#powPop [data-a=poweroff]'); b.classList.remove('sure'); b.querySelector('span').textContent = t('Force off'); };
+document.querySelectorAll('#powPop [data-a]').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.a === 'poweroff' && !b.classList.contains('sure')) { b.classList.add('sure'); b.querySelector('span').textContent = t('Sure? Click again'); return; }
+  closePops(); act(b.dataset.a);
+}));
+
 // keyboard always goes to the VM screen: the buttons never keep the focus
 const grab = () => { try { rfb && rfb.focus({ preventScroll: true }); } catch (e) { } };
-document.querySelectorAll('#bar button').forEach(b => { b.tabIndex = -1; b.addEventListener('mousedown', e => e.preventDefault()); b.addEventListener('click', () => setTimeout(grab, 0)); });
+document.querySelectorAll('#bar button, .pop button').forEach(b => { b.tabIndex = -1; b.addEventListener('mousedown', e => e.preventDefault()); b.addEventListener('click', () => setTimeout(grab, 0)); });
 window.addEventListener('focus', grab);
-document.addEventListener('mousedown', e => { if (!e.target.closest('#bar')) setTimeout(grab, 0); });
+document.addEventListener('mousedown', e => { if (!e.target.closest('#bar') && !e.target.closest('.pop') && !e.target.closest('.card')) setTimeout(grab, 0); });
 // a key pressed while the screen had no focus is passed on, so it is not lost
 const pass = e => {
   const cv = document.querySelector('#screen canvas');
@@ -67,25 +240,41 @@ const pass = e => {
 };
 document.addEventListener('keydown', pass, true);
 document.addEventListener('keyup', pass, true);
-document.addEventListener('fullscreenchange', () => setTimeout(grab, 50));
 $('cad').onclick = () => rfb && rfb.sendCtrlAltDel();
-// keys the browser keeps for itself can be sent from this list
+
+// keys the browser keeps for itself can be sent from this menu
 const K = { esc: [0xff1b, 'Escape'], tab: [0xff09, 'Tab'], win: [0xffeb, 'MetaLeft'], alt: [0xffe9, 'AltLeft'], ctrl: [0xffe3, 'ControlLeft'], prt: [0xff61, 'PrintScreen'] };
 for (let i = 1; i <= 12; i++) K['f' + i] = [0xffbe + i - 1, 'F' + i];
-const COMBOS = [['esc', 'Esc'], ['win', 'Windows'], ['alt+tab', 'Alt+Tab'], ['alt+f4', 'Alt+F4'], ['ctrl+alt+f1', 'Ctrl+Alt+F1'], ['ctrl+alt+f2', 'Ctrl+Alt+F2'], ['prt', 'Print Screen'], ['tab', 'Tab'],
-  ...Array.from({ length: 12 }, (_, i) => ['f' + (i + 1), 'F' + (i + 1)])];
-function keysLabel() { $('keys').innerHTML = `<option value="">${t('Send key')}</option>` + COMBOS.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); }
-keysLabel();
-$('keys').addEventListener('mousedown', e => e.stopPropagation());
-$('keys').onchange = () => {
-  const parts = $('keys').value.split('+').map(k => K[k]); $('keys').value = '';
-  if (rfb && parts.every(Boolean)) { parts.forEach(([s, c]) => rfb.sendKey(s, c, true)); parts.slice().reverse().forEach(([s, c]) => rfb.sendKey(s, c, false)); }
-  setTimeout(grab, 0);
-};
-// in full screen the browser lets the VM have Esc, Windows key and more (only on https)
-document.addEventListener('fullscreenchange', () => { try { document.fullscreenElement ? navigator.keyboard && navigator.keyboard.lock() : navigator.keyboard && navigator.keyboard.unlock(); } catch (e) { } });
+const COMBOS = [['esc', 'Esc'], ['win', 'Windows'], ['alt+tab', 'Alt+Tab'], ['alt+f4', 'Alt+F4'], ['ctrl+alt+f1', 'Ctrl+Alt+F1'], ['ctrl+alt+f2', 'Ctrl+Alt+F2'], ['prt', 'Print Screen'], ['tab', 'Tab']];
+const chip = ([v, l]) => `<button class="chip" data-k="${v}">${l}</button>`;
+$('combos').innerHTML = COMBOS.map(chip).join('');
+$('fkeys').innerHTML = Array.from({ length: 12 }, (_, i) => chip(['f' + (i + 1), 'F' + (i + 1)])).join('');
+document.querySelectorAll('.chip').forEach(c => {
+  c.tabIndex = -1; c.addEventListener('mousedown', e => e.preventDefault());
+  c.onclick = () => {
+    const parts = c.dataset.k.split('+').map(k => K[k]);
+    if (rfb && parts.every(Boolean)) { parts.forEach(([s, k]) => rfb.sendKey(s, k, true)); parts.slice().reverse().forEach(([s, k]) => rfb.sendKey(s, k, false)); }
+    closePops(); setTimeout(grab, 0);
+  };
+});
+
+// full screen: the browser lets the VM have Esc, Windows key and more (only on https)
+let hideT;
+const peek = () => { document.body.classList.remove('hide'); clearTimeout(hideT); if (document.fullscreenElement) hideT = setTimeout(() => { if (!document.querySelector('.pop.show') && !$('bar').matches(':hover')) document.body.classList.add('hide'); else peek(); }, 2200); };
+document.addEventListener('mousemove', e => { if (document.fullscreenElement && e.clientY < 12) peek(); });
+document.addEventListener('fullscreenchange', () => {
+  const fs = !!document.fullscreenElement;
+  document.body.classList.toggle('fs', fs);
+  $('full').innerHTML = icon(fs ? 'shrink' : 'expand');
+  labels(); closePops();
+  if (fs) peek(); else { clearTimeout(hideT); document.body.classList.remove('hide'); }
+  try { fs ? navigator.keyboard && navigator.keyboard.lock() : navigator.keyboard && navigator.keyboard.unlock(); } catch (e) { }
+  setTimeout(grab, 50);
+});
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-$('again').onclick = () => { try { rfb && rfb.disconnect(); } catch (e) { } connect(); };
+$('again').onclick = reconnect;
+
+refreshState();
 connect();
 </script>
 </body>

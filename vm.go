@@ -265,6 +265,7 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "--boot", "uefi")
 	}
 	if iso != "" {
+		// the ISO is taken out by itself after the first restart, so nobody forgets it
 		args = append(args, "--cdrom", iso)
 	} else {
 		args = append(args, "--import")
@@ -353,6 +354,9 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			o, err = virsh("change-media", req.Name, target, iso, "--insert", "--config", "--force")
+			if err == nil {
+				cdInBootOrder(req.Name, target)
+			}
 		}
 	case "delete":
 		dir, _ := vmDir(req.Name)
@@ -416,4 +420,24 @@ func removeVMDir(dir string) {
 	}
 	os.Remove(filepath.Join(dir, "vm.xml"))
 	os.Remove(dir)
+}
+
+// cdInBootOrder makes sure the CD drive can start the VM (older VMs only had the disk
+// in their boot order). The disk stays first, so an installed system still starts.
+func cdInBootOrder(name, target string) {
+	x, err := virsh("dumpxml", "--inactive", name)
+	if err != nil {
+		return
+	}
+	if !strings.Contains(x, "<boot order=") {
+		// order set for the whole VM: disk first, then the CD drive
+		run(30*time.Second, "virt-xml", name, "--edit", "--boot", "hd,cdrom")
+		return
+	}
+	// order set per device: give the CD drive a place after the disk if it has none
+	for _, part := range strings.Split(x, "</disk>") {
+		if strings.Contains(part, "dev='"+target+"'") && !strings.Contains(part, "<boot order=") {
+			run(30*time.Second, "virt-xml", name, "--edit", "target="+target, "--disk", "boot.order=9")
+		}
+	}
 }
