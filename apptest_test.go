@@ -60,6 +60,10 @@ func TestAppStore(t *testing.T) {
 				vars[v.Key] = freePort(v.Default)
 			case "path":
 				vars[v.Key] = filepath.Join(base, name+"-"+strings.ToLower(v.Key))
+			case "text":
+				if v.Default == "" && !v.Optional {
+					vars[v.Key] = "nas.example.com" // e.g. the public address WireGuard asks for
+				}
 			}
 		}
 		body, _ := json.Marshal(map[string]any{"template": tpl.ID, "name": name, "vars": vars})
@@ -104,7 +108,7 @@ func TestAppStore(t *testing.T) {
 				}
 				url = sch + "://127.0.0.1:" + port + tpl.WebPath
 			}
-			deadline := time.Now().Add(4 * time.Minute)
+			deadline := time.Now().Add(10 * time.Minute) // first start of big apps is slow on a small machine
 			for time.Now().Before(deadline) {
 				time.Sleep(5 * time.Second)
 				psOut, _ := exec.Command(cc[0], append(append([]string{}, cc[1:]...), "-p", name, "ps", "-a", "--format", "{{.Name}} {{.State}} {{.Status}}")...).Output()

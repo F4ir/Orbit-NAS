@@ -485,3 +485,4 @@ Object.assign(I18N.es, {
 "not a port number": "no es un número de puerto"
 });
 Object.assign(I18N.es, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "En la primera configuración de AdGuard, deja el puerto web en 3000 o esta página dejará de funcionar."});
+Object.assign(I18N.es, {"Send key": "Enviar tecla", "file": "archivo"});

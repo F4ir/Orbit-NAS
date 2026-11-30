@@ -44,13 +44,14 @@ EOF
 fi
 ARGS="auto=true priority=$PRI preseed/file=/cdrom/orbit/preseed.cfg"
 
-# UEFI menu: Orbit first, starts by itself after 10 seconds
+# UEFI: start the Orbit installer right away, no menu
 G="$WORK/iso/boot/grub/grub.cfg"
 python3 - "$G" "$ARGS" <<'PY'
 import sys
 p, args = sys.argv[1], sys.argv[2]
 s = open(p).read()
-entry = f"""set timeout=10
+entry = f"""set timeout_style=hidden
+set timeout=0
 set default=0
 menuentry --hotkey=o 'Install Orbit NAS' {{
     set background_color=black
@@ -73,22 +74,15 @@ for th in $(find "$WORK/iso/boot/grub/theme" -type f ! -name "*.png"); do
   sed -i 's/^title-text: .*/title-text: ""/; s/text = "Debian GNU\/Linux UEFI Installer menu"/text = ""/' "$th"
 done
 
-# BIOS menu
-cat > "$WORK/iso/isolinux/orbit.cfg" <<EOF
+# BIOS: start the Orbit installer right away, no menu
+cat > "$WORK/iso/isolinux/isolinux.cfg" <<CFG
 default orbit
+prompt 0
+timeout 0
 label orbit
-	menu label ^Install Orbit NAS
-	menu default
 	kernel /install.amd/vmlinuz
 	append vga=788 initrd=/install.amd/gtk/initrd.gz $ARGS --- quiet
-label orbittext
-	menu label Install Orbit NAS (^text mode)
-	kernel /install.amd/vmlinuz
-	append vga=788 initrd=/install.amd/initrd.gz $ARGS --- quiet
-EOF
-sed -i 's/^\tmenu default$//; s/^default installgui$//' "$WORK/iso/isolinux/gtk.cfg"
-sed -i 's/^menu title .*/menu title Orbit NAS installer/; s/^include gtk.cfg$/include orbit.cfg\ninclude gtk.cfg/' "$WORK/iso/isolinux/menu.cfg"
-sed -i 's/^timeout 0$/timeout 100/' "$WORK/iso/isolinux/isolinux.cfg"
+CFG
 
 # checksums the installer may verify
 (cd "$WORK/iso" && find . -type f ! -name md5sum.txt ! -path './isolinux/*' -print0 | xargs -0 md5sum > md5sum.txt)

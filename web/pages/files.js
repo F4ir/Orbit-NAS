@@ -156,7 +156,7 @@ Pages.files = {
     files.forEach(x => fd.append('f', x.f, x.rel));
     const xhr = new XMLHttpRequest();
     const box = $('#fProg');
-    render(box, `<div class="card upload-card"><div class="row"><i data-i="upload"></i><b>${files.length} ${t('files')}</b><span class="dim small">${fmtBytes(total)}</span><span class="spacer"></span><span id="upPct">0%</span><button class="btn sm ghost" id="upStop">${t('Stop')}</button></div><div class="bar mt"><div id="upBar" style="width:0"></div></div></div>`);
+    render(box, `<div class="card upload-card"><div class="row"><i data-i="upload"></i><b>${files.length} ${t(files.length === 1 ? 'file' : 'files')}</b><span class="dim small">${fmtBytes(total)}</span><span class="spacer"></span><span id="upPct">0%</span><button class="btn sm ghost" id="upStop">${t('Stop')}</button></div><div class="bar mt"><div id="upBar" style="width:0"></div></div></div>`);
     $('#upStop').onclick = () => xhr.abort();
     xhr.upload.onprogress = ev => { if (ev.lengthComputable) { const p = ev.loaded / ev.total * 100; $('#upBar').style.width = p + '%'; $('#upPct').textContent = p.toFixed(0) + '%'; } };
     const done = msg => { box.innerHTML = ''; if (msg) toast(msg, 'bad'); this.load(); };

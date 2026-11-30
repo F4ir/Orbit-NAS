@@ -13,12 +13,14 @@
   .dot.on { background: #34d399; }
   button { font: inherit; color: #ececf3; background: #1b1b26; border: 1px solid #31313f; border-radius: 8px; padding: 6px 11px; cursor: pointer; }
   button:hover { background: #232331; }
+  select { font: inherit; color: #ececf3; background: #1b1b26; border: 1px solid #31313f; border-radius: 8px; padding: 6px 8px; cursor: pointer; }
   #screen { position: absolute; top: 43px; left: 0; right: 0; bottom: 0; }
   #msg { position: absolute; inset: 43px 0 0 0; display: grid; place-items: center; color: #9a9aae; pointer-events: none; }
 </style>
 </head>
 <body>
 <div id="bar"><b><span class="dot" id="dot"></span><span id="title"></span></b>
+  <select id="keys" title="Keys"></select>
   <button id="cad">Ctrl+Alt+Del</button>
   <button id="full"></button>
   <button id="again"></button>
@@ -36,6 +38,7 @@ fetch('/api/hello').then(r => r.json()).then(h => { setLang(h.lang || (navigator
 const $ = id => document.getElementById(id);
 function labels() {
   $('full').textContent = t('Full screen'); $('again').textContent = t('Reconnect');
+  try { keysLabel(); } catch (e) { } // not ready on the first call
   document.title = name + ' - ' + t('Screen');
 }
 $('title').textContent = name; labels();
@@ -46,10 +49,41 @@ function connect() {
   rfb = new RFB($('screen'), url);
   rfb.scaleViewport = true;
   rfb.background = '#0b0b10';
-  rfb.addEventListener('connect', () => { $('msg').textContent = ''; $('dot').classList.add('on'); });
+  rfb.focusOnClick = true;
+  rfb.addEventListener('connect', () => { $('msg').textContent = ''; $('dot').classList.add('on'); grab(); });
   rfb.addEventListener('disconnect', () => { $('dot').classList.remove('on'); $('msg').textContent = t('The screen is closed. Is the VM running?'); });
 }
+// keyboard always goes to the VM screen: the buttons never keep the focus
+const grab = () => { try { rfb && rfb.focus({ preventScroll: true }); } catch (e) { } };
+document.querySelectorAll('#bar button').forEach(b => { b.tabIndex = -1; b.addEventListener('mousedown', e => e.preventDefault()); b.addEventListener('click', () => setTimeout(grab, 0)); });
+window.addEventListener('focus', grab);
+document.addEventListener('mousedown', e => { if (!e.target.closest('#bar')) setTimeout(grab, 0); });
+// a key pressed while the screen had no focus is passed on, so it is not lost
+const pass = e => {
+  const cv = document.querySelector('#screen canvas');
+  if (!cv || e.target === cv || !e.isTrusted) return;
+  e.preventDefault(); e.stopPropagation(); grab();
+  cv.dispatchEvent(new KeyboardEvent(e.type, { key: e.key, code: e.code, location: e.location, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, bubbles: true, cancelable: true }));
+};
+document.addEventListener('keydown', pass, true);
+document.addEventListener('keyup', pass, true);
+document.addEventListener('fullscreenchange', () => setTimeout(grab, 50));
 $('cad').onclick = () => rfb && rfb.sendCtrlAltDel();
+// keys the browser keeps for itself can be sent from this list
+const K = { esc: [0xff1b, 'Escape'], tab: [0xff09, 'Tab'], win: [0xffeb, 'MetaLeft'], alt: [0xffe9, 'AltLeft'], ctrl: [0xffe3, 'ControlLeft'], prt: [0xff61, 'PrintScreen'] };
+for (let i = 1; i <= 12; i++) K['f' + i] = [0xffbe + i - 1, 'F' + i];
+const COMBOS = [['esc', 'Esc'], ['win', 'Windows'], ['alt+tab', 'Alt+Tab'], ['alt+f4', 'Alt+F4'], ['ctrl+alt+f1', 'Ctrl+Alt+F1'], ['ctrl+alt+f2', 'Ctrl+Alt+F2'], ['prt', 'Print Screen'], ['tab', 'Tab'],
+  ...Array.from({ length: 12 }, (_, i) => ['f' + (i + 1), 'F' + (i + 1)])];
+function keysLabel() { $('keys').innerHTML = `<option value="">${t('Send key')}</option>` + COMBOS.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); }
+keysLabel();
+$('keys').addEventListener('mousedown', e => e.stopPropagation());
+$('keys').onchange = () => {
+  const parts = $('keys').value.split('+').map(k => K[k]); $('keys').value = '';
+  if (rfb && parts.every(Boolean)) { parts.forEach(([s, c]) => rfb.sendKey(s, c, true)); parts.slice().reverse().forEach(([s, c]) => rfb.sendKey(s, c, false)); }
+  setTimeout(grab, 0);
+};
+// in full screen the browser lets the VM have Esc, Windows key and more (only on https)
+document.addEventListener('fullscreenchange', () => { try { document.fullscreenElement ? navigator.keyboard && navigator.keyboard.lock() : navigator.keyboard && navigator.keyboard.unlock(); } catch (e) { } });
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 $('again').onclick = () => { try { rfb && rfb.disconnect(); } catch (e) { } connect(); };
 connect();

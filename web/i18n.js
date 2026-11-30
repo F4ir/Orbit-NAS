@@ -549,3 +549,4 @@ Object.assign(I18N.nl, {
 "not a port number": "geen poortnummer"
 });
 Object.assign(I18N.nl, {"In the first setup of AdGuard, keep the web port on 3000, else this page stops working.": "Laat bij de eerste setup van AdGuard de webpoort op 3000 staan, anders werkt deze pagina niet meer."});
+Object.assign(I18N.nl, {"Send key": "Toets sturen", "file": "bestand"});

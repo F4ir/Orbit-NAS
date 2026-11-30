@@ -16,7 +16,7 @@ func TestCatalogTemplates(t *testing.T) {
 			t.Errorf("duplicate id %s", tpl.ID)
 		}
 		seen[tpl.ID] = true
-		vars := map[string]string{"PUID": "65534", "PGID": "100", "TZ": "UTC", "APPDATA": "/mnt/tank/apps/x/data", "NAME": tpl.ID, "DRI": ""}
+		vars := map[string]string{"PUID": "65534", "PGID": "100", "TZ": "UTC", "APPDATA": "/mnt/tank/apps/x/data", "NAME": tpl.ID, "DRI": "", "HOSTIP": "192.168.1.2"}
 		for _, v := range tpl.Vars {
 			val := v.Default
 			if val == "" {

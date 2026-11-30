@@ -178,8 +178,8 @@ ${DRI}    restart: unless-stopped
       - ${APPDATA}/work:/opt/adguardhome/work
       - ${APPDATA}/conf:/opt/adguardhome/conf
     ports:
-      - 53:53/tcp
-      - 53:53/udp
+      - ${HOSTIP}:53:53/tcp
+      - ${HOSTIP}:53:53/udp
       - ${PORT}:3000
     restart: unless-stopped
 `},
@@ -196,8 +196,8 @@ ${DRI}    restart: unless-stopped
     volumes:
       - ${APPDATA}/etc:/etc/pihole
     ports:
-      - 53:53/tcp
-      - 53:53/udp
+      - ${HOSTIP}:53:53/tcp
+      - ${HOSTIP}:53:53/udp
       - ${PORT}:80
     restart: unless-stopped
 `},
@@ -474,7 +474,7 @@ ${DRI}    restart: unless-stopped
     image: ghcr.io/homarr-labs/homarr:latest
     container_name: ${NAME}
     environment:
-      - SECRET_ENCRYPTION_KEY=${KEY}${KEY}${KEY}
+      - SECRET_ENCRYPTION_KEY=${KEY}${KEY}${KEY}${KEY}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${APPDATA}:/appdata

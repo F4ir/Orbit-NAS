@@ -327,7 +327,18 @@ func autoVars() map[string]string {
 	if tz == "" {
 		tz = "UTC"
 	}
-	return map[string]string{"PUID": "65534", "PGID": gid, "TZ": tz}
+	// the address of the NAS in the network (for apps like DNS that must not take all addresses)
+	ip := "0.0.0.0"
+	if o, err := run(5*time.Second, "ip", "-4", "route", "get", "1.1.1.1"); err == nil {
+		if f := strings.Fields(o); len(f) > 0 {
+			for i := range f[:len(f)-1] {
+				if f[i] == "src" {
+					ip = f[i+1]
+				}
+			}
+		}
+	}
+	return map[string]string{"PUID": "65534", "PGID": gid, "TZ": tz, "HOSTIP": ip}
 }
 
 func apiAppInstall(w http.ResponseWriter, r *http.Request) {
@@ -444,6 +455,10 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 		}
 		for k, v := range vars {
 			compose = strings.ReplaceAll(compose, "${"+k+"}", v)
+		}
+		if msg := portsInUse(compose); msg != "" {
+			fail(w, 400, msg)
+			return
 		}
 		meta.Title = t.Name
 		meta.WebPath = t.WebPath
@@ -727,4 +742,27 @@ func setAppsPath(in string) (string, error) {
 	giveToShares(p, true)
 	withState(func(s *State) error { s.Settings.AppsPath = p; return nil })
 	return p, nil
+}
+
+var rePortLine = regexp.MustCompile(`(?m)^\s*-\s*"?(?:(\d+\.\d+\.\d+\.\d+):)?(\d{1,5}):\d{1,5}(/(tcp|udp))?"?\s*$`)
+
+// portsInUse checks the published ports of a compose file before Docker tries them.
+func portsInUse(compose string) string {
+	for _, m := range rePortLine.FindAllStringSubmatch(compose, -1) {
+		addr := m[1] + ":" + m[2]
+		if m[4] == "udp" {
+			if c, err := net.ListenPacket("udp", addr); err != nil {
+				return fmt.Sprintf("port %s (udp) is already in use by another program or app", m[2])
+			} else {
+				c.Close()
+			}
+			continue
+		}
+		if l, err := net.Listen("tcp", addr); err != nil {
+			return fmt.Sprintf("port %s is already in use by another program or app", m[2])
+		} else {
+			l.Close()
+		}
+	}
+	return ""
 }
