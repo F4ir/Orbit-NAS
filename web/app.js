@@ -53,6 +53,7 @@ const App = {
       <form id="loginForm">
         ${field(t('Username'), '<input type="text" id="lu" autocomplete="username" autocapitalize="off">')}
         ${field(t('Password'), '<input type="password" id="lp" autocomplete="current-password">')}
+        <div id="lcodeBox" hidden>${field(t('Code from your app'), '<input type="text" id="lcode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="11">', t('Open your authenticator app. Lost your phone? Use one of your recovery codes.'))}</div>
         <div class="err" id="lerr"></div>
         <button class="btn primary block" type="submit">${t('Log in')}</button>
       </form>
@@ -63,10 +64,11 @@ const App = {
       const b = $('button', c);
       await busy(b, async () => {
         try {
-          await api('login', { user: $('#lu').value.trim(), password: $('#lp').value }, { noAuth: true });
+          const res = await api('login', { user: $('#lu').value.trim(), password: $('#lp').value, code: $('#lcode').value.trim() }, { noAuth: true });
+          if (res && res.need2fa) { $('#lcodeBox').hidden = false; $('#lerr').textContent = ''; $('#lcode').focus(); return; }
           this.hello = await api('hello', undefined, { noAuth: true });
           this.showShell();
-        } catch (err) { $('#lerr').textContent = err.message; $('#lp').select(); }
+        } catch (err) { $('#lerr').textContent = tErr(err.message); if ($('#lcodeBox').hidden) $('#lp').select(); else $('#lcode').select(); }
       });
     };
   },

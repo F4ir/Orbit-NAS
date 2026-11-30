@@ -517,3 +517,28 @@ Object.assign(I18N.es, {
 "Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Todo lo de la papelera de {x} se elimina para siempre. No se puede deshacer."
 });
 Object.assign(I18N.es, {"Login name": "Nombre de usuario"});
+
+// 0.5.7: two-step login
+Object.assign(I18N.es, {
+"After this, your password alone is enough to log in.": "Después, tu contraseña sola basta para entrar.",
+"After your password, Orbit also asks for a code from an app on your phone. Then a stolen password alone is not enough.": "Después de tu contraseña, Orbit también pide un código de una app en tu móvil. Así una contraseña robada sola no basta.",
+"Cannot scan? Type this key in the app:": "¿No puedes escanear? Escribe esta clave en la app:",
+"Code from your app": "Código de tu app",
+"I saved them": "Ya los guardé",
+"Lost your phone? Each code lets you log in once. Keep them somewhere safe, for example in your password manager.": "¿Perdiste el móvil? Cada código sirve para entrar una vez. Guárdalos en un lugar seguro, por ejemplo en tu gestor de contraseñas.",
+"Open your authenticator app. Lost your phone? Use one of your recovery codes.": "Abre tu app de autenticación. ¿Perdiste el móvil? Usa uno de tus códigos de recuperación.",
+"Save these recovery codes": "Guarda estos códigos de recuperación",
+"Scan this code": "Escanea este código",
+"Turn off": "Desactivar",
+"Turn off two-step login": "Desactivar el inicio en dos pasos",
+"Turn on two-step login": "Activar el inicio en dos pasos",
+"Two-step login": "Inicio en dos pasos",
+"Two-step login is off": "Inicio en dos pasos desactivado",
+"Two-step login is on.": "Inicio en dos pasos activado.",
+"Type the code the app shows": "Escribe el código que muestra la app",
+"Use an authenticator app, like Google Authenticator, Microsoft Authenticator, Bitwarden or 2FAS.": "Usa una app de autenticación, como Google Authenticator, Microsoft Authenticator, Bitwarden o 2FAS.",
+"start again": "empieza de nuevo",
+"wrong code": "código incorrecto",
+"wrong code, check the time on your phone": "código incorrecto, revisa la hora de tu móvil",
+"{x} recovery codes left": "quedan {x} códigos de recuperación"
+});

@@ -517,3 +517,28 @@ Object.assign(I18N.fr, {
 "Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Tout le contenu de la corbeille de {x} est supprimé définitivement. C'est irréversible."
 });
 Object.assign(I18N.fr, {"Login name": "Nom de connexion"});
+
+// 0.5.7: two-step login
+Object.assign(I18N.fr, {
+"After this, your password alone is enough to log in.": "Ensuite, votre mot de passe seul suffit pour vous connecter.",
+"After your password, Orbit also asks for a code from an app on your phone. Then a stolen password alone is not enough.": "Après votre mot de passe, Orbit demande aussi un code d'une app sur votre téléphone. Un mot de passe volé ne suffit alors plus.",
+"Cannot scan? Type this key in the app:": "Impossible de scanner ? Tapez cette clé dans l'app :",
+"Code from your app": "Code de votre app",
+"I saved them": "Je les ai enregistrés",
+"Lost your phone? Each code lets you log in once. Keep them somewhere safe, for example in your password manager.": "Téléphone perdu ? Chaque code permet une connexion. Gardez-les en lieu sûr, par exemple dans votre gestionnaire de mots de passe.",
+"Open your authenticator app. Lost your phone? Use one of your recovery codes.": "Ouvrez votre app d'authentification. Téléphone perdu ? Utilisez un de vos codes de secours.",
+"Save these recovery codes": "Enregistrez ces codes de secours",
+"Scan this code": "Scannez ce code",
+"Turn off": "Désactiver",
+"Turn off two-step login": "Désactiver la connexion en deux étapes",
+"Turn on two-step login": "Activer la connexion en deux étapes",
+"Two-step login": "Connexion en deux étapes",
+"Two-step login is off": "Connexion en deux étapes désactivée",
+"Two-step login is on.": "Connexion en deux étapes activée.",
+"Type the code the app shows": "Tapez le code affiché par l'app",
+"Use an authenticator app, like Google Authenticator, Microsoft Authenticator, Bitwarden or 2FAS.": "Utilisez une app d'authentification, comme Google Authenticator, Microsoft Authenticator, Bitwarden ou 2FAS.",
+"start again": "recommencez",
+"wrong code": "code incorrect",
+"wrong code, check the time on your phone": "code incorrect, vérifiez l'heure de votre téléphone",
+"{x} recovery codes left": "plus que {x} codes de secours"
+});

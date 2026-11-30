@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 )
@@ -202,7 +203,7 @@ func apiSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiLogin(w http.ResponseWriter, r *http.Request) {
-	var req struct{ User, Password string }
+	var req struct{ User, Password, Code string }
 	if !decode(w, r, &req) {
 		return
 	}
@@ -215,6 +216,18 @@ func apiLogin(w http.ResponseWriter, r *http.Request) {
 		addFail(ip)
 		fail(w, 401, "wrong username or password")
 		return
+	}
+	// two-step login: the password was right, now the code from the app (or a recovery code)
+	if a, _ := adminOf(req.User); a.TOTP != "" {
+		if strings.TrimSpace(req.Code) == "" {
+			ok(w, map[string]bool{"need2fa": true})
+			return
+		}
+		if !totpCheck(req.User, a.TOTP, req.Code) && !useRecovery(req.User, req.Code) {
+			addFail(ip)
+			fail(w, 401, "wrong code")
+			return
+		}
 	}
 	newSession(w, r, req.User)
 	ok(w, nil)

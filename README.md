@@ -22,6 +22,7 @@ Orbit is still young. Use it for fun and test it before you trust it with your o
 - **Apps.** An app store with Jellyfin, Plex, Immich, Nextcloud, Home Assistant, Vaultwarden and more. Or paste your own Docker Compose file. Orbit sees when an app has a new version: update one, update all, or let an app update itself at night.
 - **Virtual machines (beta).** Run Windows, Linux or other systems with KVM and see their screen right in the browser. Snapshots, clones and USB or PCI devices (like a graphics card) for a VM. Not in a container.
 - **Remote desktop.** Control other computers in your network from the browser with the Guacamole app (VNC, RDP, SSH).
+- **Safe login.** Optional two-step login with a code from an app like Google Authenticator, plus recovery codes.
 - **The basics.** Disk health (SMART), live charts, system updates, services, logs, network settings (with automatic undo if you lock yourself out) and restart or shut down.
 - **Works on your phone.** Every page fits a small screen.
 - **English, Dutch, German, French and Spanish.** Dark, light or automatic theme with 14 colours.
@@ -96,3 +97,5 @@ The web interface is plain HTML, CSS and JavaScript in `web/` and is built into 
 ## License
 
 MIT
+
+Included: [noVNC](https://github.com/novnc/noVNC) (MPL 2.0) in `web/novnc` for the VM screen, and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT) in `web/vendor` for the two-step login QR code.

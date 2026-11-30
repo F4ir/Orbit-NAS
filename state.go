@@ -9,9 +9,11 @@ import (
 )
 
 type Admin struct {
-	User string `json:"user"`
-	Salt string `json:"salt"`
-	Hash string `json:"hash"`
+	User     string   `json:"user"`
+	Salt     string   `json:"salt"`
+	Hash     string   `json:"hash"`
+	TOTP     string   `json:"totp,omitempty"`     // two-step login secret, empty = off
+	Recovery []string `json:"recovery,omitempty"` // hashes of one-time recovery codes
 }
 
 type Share struct {

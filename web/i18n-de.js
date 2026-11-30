@@ -518,3 +518,28 @@ Object.assign(I18N.de, {
 "Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Alles im Papierkorb von {x} wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden."
 });
 Object.assign(I18N.de, {"Login name": "Anmeldename"});
+
+// 0.5.7: two-step login
+Object.assign(I18N.de, {
+"After this, your password alone is enough to log in.": "Danach reicht dein Passwort allein zum Anmelden.",
+"After your password, Orbit also asks for a code from an app on your phone. Then a stolen password alone is not enough.": "Nach dem Passwort fragt Orbit auch nach einem Code aus einer App auf deinem Handy. Ein gestohlenes Passwort allein reicht dann nicht.",
+"Cannot scan? Type this key in the app:": "Scannen klappt nicht? Gib diesen Schlüssel in der App ein:",
+"Code from your app": "Code aus deiner App",
+"I saved them": "Ich habe sie gespeichert",
+"Lost your phone? Each code lets you log in once. Keep them somewhere safe, for example in your password manager.": "Handy verloren? Jeder Code erlaubt eine Anmeldung. Bewahre sie sicher auf, zum Beispiel im Passwortmanager.",
+"Open your authenticator app. Lost your phone? Use one of your recovery codes.": "Öffne deine Authenticator-App. Handy verloren? Nutze einen deiner Wiederherstellungscodes.",
+"Save these recovery codes": "Speichere diese Wiederherstellungscodes",
+"Scan this code": "Scanne diesen Code",
+"Turn off": "Ausschalten",
+"Turn off two-step login": "Anmeldung mit Code ausschalten",
+"Turn on two-step login": "Anmeldung mit Code einschalten",
+"Two-step login": "Anmeldung mit Code",
+"Two-step login is off": "Anmeldung mit Code ist aus",
+"Two-step login is on.": "Anmeldung mit Code ist an.",
+"Type the code the app shows": "Gib den Code aus der App ein",
+"Use an authenticator app, like Google Authenticator, Microsoft Authenticator, Bitwarden or 2FAS.": "Nutze eine Authenticator-App wie Google Authenticator, Microsoft Authenticator, Bitwarden oder 2FAS.",
+"start again": "beginne von vorn",
+"wrong code": "falscher Code",
+"wrong code, check the time on your phone": "falscher Code, prüfe die Uhrzeit auf deinem Handy",
+"{x} recovery codes left": "noch {x} Wiederherstellungscodes"
+});

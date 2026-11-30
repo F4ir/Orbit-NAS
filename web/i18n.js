@@ -581,3 +581,28 @@ Object.assign(I18N.nl, {
 "Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Alles in de prullenbak van {x} wordt definitief verwijderd. Dit kan niet ongedaan worden."
 });
 Object.assign(I18N.nl, {"Login name": "Inlognaam"});
+
+// 0.5.7: two-step login
+Object.assign(I18N.nl, {
+"After this, your password alone is enough to log in.": "Daarna is je wachtwoord alleen genoeg om in te loggen.",
+"After your password, Orbit also asks for a code from an app on your phone. Then a stolen password alone is not enough.": "Na je wachtwoord vraagt Orbit ook om een code uit een app op je telefoon. Dan is een gestolen wachtwoord alleen niet genoeg.",
+"Cannot scan? Type this key in the app:": "Lukt scannen niet? Typ deze sleutel in de app:",
+"Code from your app": "Code uit je app",
+"I saved them": "Ik heb ze bewaard",
+"Lost your phone? Each code lets you log in once. Keep them somewhere safe, for example in your password manager.": "Telefoon kwijt? Met elke code kun je één keer inloggen. Bewaar ze op een veilige plek, bijvoorbeeld in je wachtwoordmanager.",
+"Open your authenticator app. Lost your phone? Use one of your recovery codes.": "Open je authenticator-app. Telefoon kwijt? Gebruik een van je herstelcodes.",
+"Save these recovery codes": "Bewaar deze herstelcodes",
+"Scan this code": "Scan deze code",
+"Turn off": "Uitzetten",
+"Turn off two-step login": "Inloggen met code uitzetten",
+"Turn on two-step login": "Inloggen met code aanzetten",
+"Two-step login": "Inloggen met code",
+"Two-step login is off": "Inloggen met code staat uit",
+"Two-step login is on.": "Inloggen met code staat aan.",
+"Type the code the app shows": "Typ de code die de app laat zien",
+"Use an authenticator app, like Google Authenticator, Microsoft Authenticator, Bitwarden or 2FAS.": "Gebruik een authenticator-app, zoals Google Authenticator, Microsoft Authenticator, Bitwarden of 2FAS.",
+"start again": "begin opnieuw",
+"wrong code": "verkeerde code",
+"wrong code, check the time on your phone": "verkeerde code, controleer de tijd op je telefoon",
+"{x} recovery codes left": "nog {x} herstelcodes over"
+});

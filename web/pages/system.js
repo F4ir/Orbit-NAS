@@ -17,7 +17,7 @@ Pages.system = {
       <div class="card"><h3><i data-i="key"></i>${t('Login')}</h3>
         ${field(t('Stay logged in for'), `<select id="syDays">${[1, 7, 30, 90, 365, -1].map(d => `<option value="${d}" ${d === (st.sessionDays || 30) ? 'selected' : ''}>${d === -1 ? t('Always') : d + ' ' + t(d === 1 ? 'day' : 'days')}</option>`).join('')}</select>`)}
         ${sw('syHttps', t('Always use a secure connection (https)'), t('Your browser shows a warning the first time, because the certificate is made by the NAS itself. That is normal.'), st.forceHttps)}
-        <div class="row"><button class="btn" id="syPw"><i data-i="key"></i>${t('Change password')}</button></div>
+        <div class="row wrap"><button class="btn" id="syPw"><i data-i="key"></i>${t('Change password')}</button><span id="sy2fa"></span></div>
         <p class="muted small">${t('After 3 wrong passwords, login is blocked for 5 minutes.')}</p>
       </div>
       ${FEAT.network ? `<div class="card"><h3><i data-i="clock"></i>${t('Time')}</h3><div id="syTime"><div class="spinner sm"></div></div></div>
@@ -44,6 +44,7 @@ Pages.system = {
     if (FEAT.network) this.machine();
     $('#syDays').onchange = async e => { await api('system', { sessionDays: +e.target.value }); toast(t('Saved')); };
     $('#syPw').onclick = () => changeAdminPassword();
+    this.show2fa();
     $('#syHttps').onchange = async e => {
       const on = e.target.checked;
       await api('system', { forceHttps: on });
@@ -85,6 +86,54 @@ Pages.system.machine = async function () {
     } else toast(t('Saved'));
   });
 };
+
+// two-step login (code from an authenticator app)
+Pages.system.show2fa = async function () {
+  const box = $('#sy2fa'); if (!box) return;
+  let st; try { st = await api('account/2fa'); } catch (e) { return; }
+  render(box, st.on
+    ? `<button class="btn" id="tfOff"><i data-i="shield"></i>${t('Two-step login')}: ${t('On')}</button>${st.recoveryLeft < 3 ? `<span class="warn-t small">${tf('{x} recovery codes left', st.recoveryLeft)}</span>` : ''}`
+    : `<button class="btn" id="tfOn"><i data-i="shield"></i>${t('Turn on two-step login')}</button>`);
+  const on = $('#tfOn'), off = $('#tfOff');
+  if (on) on.onclick = () => twoFASetup();
+  if (off) off.onclick = () => {
+    const m = modal({ title: t('Turn off two-step login'), icon: 'shield',
+      body: `<p class="muted" style="margin-top:0">${t('After this, your password alone is enough to log in.')}</p>${field(t('Current password'), '<input type="password" id="tfPw" autocomplete="current-password">')}`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn danger solid" id="tfOk">${t('Turn off')}</button>` });
+    m.$('#tfOk').onclick = () => busy(m.$('#tfOk'), async () => { await api('account/2fa/disable', { password: m.$('#tfPw').value }); m.close(); toast(t('Two-step login is off')); Pages.system.show2fa(); });
+  };
+};
+
+async function twoFASetup() {
+  const st = await api('account/2fa/start', {});
+  let svg = '';
+  try { const q = qrcode(0, 'M'); q.addData(st.uri); q.make(); svg = q.createSvgTag({ cellSize: 5, margin: 3, scalable: true }); } catch (e) { }
+  const m = modal({ title: t('Turn on two-step login'), icon: 'shield', size: 'lg',
+    body: `<p class="muted" style="margin-top:0">${t('After your password, Orbit also asks for a code from an app on your phone. Then a stolen password alone is not enough.')}</p>
+      <div class="twofa"><div class="qr">${svg}</div><div>
+        <b>1. ${t('Scan this code')}</b><p class="muted small">${t('Use an authenticator app, like Google Authenticator, Microsoft Authenticator, Bitwarden or 2FAS.')}</p>
+        <p class="muted small">${t('Cannot scan? Type this key in the app:')}</p><div class="copy mono" style="word-break:break-all">${esc(st.secret.replace(/(.{4})/g, '$1 ').trim())}</div>
+        <b style="display:block;margin-top:14px">2. ${t('Type the code the app shows')}</b>
+        <input type="text" id="tfCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="6" style="margin-top:8px;max-width:180px;font-size:18px;letter-spacing:3px">
+      </div></div><div id="tfOut"></div>`,
+    foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="tfOk">${t('Turn on')}</button>` });
+  m.$('#tfCode').focus();
+  m.$('#tfCode').onkeydown = e => { if (e.key === 'Enter') m.$('#tfOk').click(); };
+  m.$('#tfOk').onclick = () => busy(m.$('#tfOk'), async () => {
+    const r = await api('account/2fa/enable', { code: m.$('#tfCode').value });
+    const list = r.recovery.join('\n');
+    render(m.$('.modal-body'), `<div class="alert good"><i data-i="check"></i><div>${t('Two-step login is on.')}</div></div>
+      <p><b>${t('Save these recovery codes')}</b></p>
+      <p class="muted small" style="margin-top:0">${t('Lost your phone? Each code lets you log in once. Keep them somewhere safe, for example in your password manager.')}</p>
+      <pre class="log" style="font-size:15px;letter-spacing:1px">${esc(list)}</pre>
+      <div class="row"><button class="btn" id="tfCopy"><i data-i="copy"></i>${t('Copy')}</button><button class="btn" id="tfDl"><i data-i="download"></i>${t('Download')}</button></div>`);
+    m.$('#tfCopy').onclick = () => copyText(list);
+    m.$('#tfDl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['Orbit recovery codes (' + (App.hello.hostname || '') + ')\n\n' + list + '\n'], { type: 'text/plain' })); a.download = 'orbit-recovery-codes.txt'; a.click(); };
+    render(m.$('.modal-foot'), `<button class="btn primary" data-close2>${t('I saved them')}</button>`);
+    m.$('[data-close2]').onclick = () => m.close();
+    Pages.system.show2fa();
+  });
+}
 
 Pages.network = {
   async show(el) {
