@@ -19,12 +19,12 @@ func TestRecycleBin(t *testing.T) {
 		s.Settings.RecycleDays = 0
 		return nil
 	})
-	bin := filepath.Join(share, ".recycle", "robin", "series", "s1")
+	bin := filepath.Join(share, ".recycle", "anna", "series", "s1")
 	os.MkdirAll(bin, 0775)
 	os.WriteFile(filepath.Join(bin, "ep1.mkv"), []byte("one"), 0644)
-	os.WriteFile(filepath.Join(share, ".recycle", "robin", "old.txt"), []byte("old"), 0644)
+	os.WriteFile(filepath.Join(share, ".recycle", "anna", "old.txt"), []byte("old"), 0644)
 	old := time.Now().AddDate(0, 0, -40)
-	os.Chtimes(filepath.Join(share, ".recycle", "robin", "old.txt"), old, old)
+	os.Chtimes(filepath.Join(share, ".recycle", "anna", "old.txt"), old, old)
 	// the original file came back already: restore must not overwrite it
 	os.MkdirAll(filepath.Join(share, "series", "s1"), 0775)
 	os.WriteFile(filepath.Join(share, "series", "s1", "ep1.mkv"), []byte("new"), 0644)
@@ -44,7 +44,7 @@ func TestRecycleBin(t *testing.T) {
 			ep = it
 		}
 	}
-	if ep.User != "robin" || ep.Folder != "series/s1" {
+	if ep.User != "anna" || ep.Folder != "series/s1" {
 		t.Errorf("item wrong: %+v", ep)
 	}
 	// unsafe paths are refused
@@ -68,7 +68,7 @@ func TestRecycleBin(t *testing.T) {
 	}
 	// clean: the 40 day old file goes, after that the bin is empty
 	cleanRecycle()
-	if exists(filepath.Join(share, ".recycle", "robin", "old.txt")) {
+	if exists(filepath.Join(share, ".recycle", "anna", "old.txt")) {
 		t.Error("old file not cleaned")
 	}
 	// empty the whole bin
