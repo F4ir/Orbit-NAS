@@ -517,3 +517,4 @@ Object.assign(I18N.de, {
 "{x} items are deleted for good. This cannot be undone.": "{x} Elemente werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.",
 "Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Alles im Papierkorb von {x} wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden."
 });
+Object.assign(I18N.de, {"Login name": "Anmeldename"});

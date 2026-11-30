@@ -580,3 +580,4 @@ Object.assign(I18N.nl, {
 "{x} items are deleted for good. This cannot be undone.": "{x} items worden definitief verwijderd. Dit kan niet ongedaan worden.",
 "Everything in the recycle bin of {x} is deleted for good. This cannot be undone.": "Alles in de prullenbak van {x} wordt definitief verwijderd. Dit kan niet ongedaan worden."
 });
+Object.assign(I18N.nl, {"Login name": "Inlognaam"});

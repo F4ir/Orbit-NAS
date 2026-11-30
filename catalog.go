@@ -363,7 +363,8 @@ ${DRI}    restart: unless-stopped
 `},
 	{ID: "paperless", Name: "Paperless-ngx", Category: "Files", Icon: "paperlessngx", Color: "#17541f", WebVar: "PORT",
 		Desc: "Scan, index and search all your paper documents.", DescNL: "Scan en doorzoek al je papieren documenten.",
-		Vars: []TVar{port("8000"), {Key: "DOCS", Label: "Documents folder", Type: "path"}},
+		Vars: []TVar{port("8000"), {Key: "DOCS", Label: "Documents folder", Type: "path"}, {Key: "USER", Label: "Login name", Type: "text", Default: "admin"},
+			{Key: "PASS", Label: "Admin password", Type: "password", Help: "Write it down: you log in with it."}, {Key: "KEY", Label: "Secret key", Type: "secret"}},
 		Compose: `services:
   broker:
     image: docker.io/library/redis:7
@@ -375,9 +376,11 @@ ${DRI}    restart: unless-stopped
     depends_on: [broker]
     environment:
       - PAPERLESS_REDIS=redis://${NAME}-redis:6379
-      - USERMAP_UID=${PUID}
       - USERMAP_GID=${PGID}
       - PAPERLESS_TIME_ZONE=${TZ}
+      - PAPERLESS_SECRET_KEY=${KEY}${KEY}${KEY}${KEY}
+      - PAPERLESS_ADMIN_USER=${USER}
+      - PAPERLESS_ADMIN_PASSWORD=${PASS}
     volumes:
       - ${APPDATA}/data:/usr/src/paperless/data
       - ${DOCS}:/usr/src/paperless/media

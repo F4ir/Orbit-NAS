@@ -16,7 +16,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.5.5"
+	Version = "0.5.6"
 	dataDir = "/var/lib/nasos"
 )
 
