@@ -711,3 +711,4 @@ Object.assign(I18N.nl, {
 "{x} freed": "{x} vrijgemaakt",
 "Measure space": "Ruimte meten"
 });
+Object.assign(I18N.nl, {"Containers": "Containers", "Shared folders": "Gedeelde mappen", "Space used": "Ruimtegebruik"});

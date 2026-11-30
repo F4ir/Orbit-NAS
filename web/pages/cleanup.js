@@ -3,9 +3,9 @@
 Pages.cleanup = {
   tab: 'space', at: '',
   async show(el) {
-    render(el, `<div class="tabs"><button data-tab="space" class="${this.tab === 'space' ? 'on' : ''}"><i data-i="pool"></i>${t('What takes space')}</button>
-      <button data-tab="dups" class="${this.tab === 'dups' ? 'on' : ''}"><i data-i="copy"></i>${t('Double files')}</button></div><div id="clBody"><div class="spinner sm"></div></div>`);
-    $$('[data-tab]', el).forEach(b => b.onclick = () => { this.tab = b.dataset.tab; this.show(el); });
+    // Space used and Double files are tabs of Files
+    this.tab = App.page === 'dups' ? 'dups' : 'space';
+    render(el, `<div id="clBody"><div class="spinner sm"></div></div>`);
     if (this.tab === 'space') await this.space(); else await this.dups();
   },
 
@@ -80,3 +80,5 @@ Pages.cleanup = {
     };
   },
 };
+
+Pages.dups = { show(el) { return Pages.cleanup.show(el); } };

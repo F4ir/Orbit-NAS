@@ -39,10 +39,10 @@ const Search = {
       const has = s => (s || '').toLowerCase().includes(q);
       const res = [];
       // pages and settings
-      for (const n of NAV.filter(n => n.id && (n.id !== 'vms' || FEAT.vms))) {
+      for (const n of NAV.filter(n => !n.need || FEAT[n.need])) {
         const words = (SEARCH_WORDS.find(w => w[0] === n.id) || [, []])[1];
         const hit = words.find(w => has(t(w)) || has(w));
-        if (has(t(n.label)) || has(n.label) || hit) res.push({ group: t('Pages'), icon: n.icon, title: t(n.label), sub: hit && !has(t(n.label)) ? t(hit) : '', hash: n.id });
+        if (has(t(n.label)) || has(n.label) || hit) res.push({ group: t('Pages'), icon: n.icon, title: t(n.label), sub: (n.section !== n.label ? t(n.section) : '') + (hit && !has(t(n.label)) ? ' · ' + t(hit) : ''), hash: n.id });
       }
       if (!cache) {
         const [apps, cat, shares] = await Promise.all([api('apps').catch(() => []), api('apps/catalog').catch(() => []), api('shares').catch(() => ({ shares: [] }))]);

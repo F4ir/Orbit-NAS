@@ -1,30 +1,19 @@
 // ---------- app shell, routing, login, setup ----------
-// most important first, settings last
-const NAV = [
-  { id: 'overview', icon: 'home', label: 'Overview' },
-  { group: 'Storage & sharing' },
-  { id: 'storage', icon: 'pool', label: 'Pools & disks' },
-  { id: 'shares', icon: 'share', label: 'Shares' },
-  { id: 'users', icon: 'users', label: 'Users' },
-  { group: 'Apps' },
-  { id: 'apps', icon: 'box', label: 'My apps' },
-  { id: 'store', icon: 'store', label: 'App store' },
-  { id: 'vms', icon: 'monitor', label: 'Virtual machines' },
-  { group: 'Files' },
-  { id: 'files', icon: 'folder', label: 'Files' },
-  { id: 'links', icon: 'external', label: 'Share links' },
-  { id: 'recycle', icon: 'trash', label: 'Recycle bin' },
-  { id: 'cleanup', icon: 'sparkle', label: 'Clean up' },
-  { group: 'Advanced' },
-  { id: 'snapshots', icon: 'camera', label: 'Snapshots' },
-  { id: 'datasets', icon: 'layers', label: 'Datasets' },
-  { id: 'network', icon: 'network', label: 'Network' },
-  { id: 'logs', icon: 'logs', label: 'Services & logs' },
-  { group: 'System' },
-  { id: 'power', icon: 'power', label: 'Updates & power' },
-  { id: 'system', icon: 'settings', label: 'Settings' },
+// Like other NAS systems: a few main parts in the menu, the pages of each part as tabs on top.
+// Most important first, System last.
+const SECTIONS = [
+  { id: 'overview', icon: 'home', label: 'Overview', tabs: [['overview', 'Overview']] },
+  { id: 'storage', icon: 'pool', label: 'Storage', tabs: [['storage', 'Pools'], ['disks', 'Disks', 'disks'], ['datasets', 'Datasets', 'zfs'], ['snapshots', 'Snapshots', 'zfs']] },
+  { id: 'sharing', icon: 'share', label: 'Sharing', tabs: [['shares', 'Shared folders'], ['users', 'Users'], ['links', 'Share links']] },
+  { id: 'filesx', icon: 'folder', label: 'Files', tabs: [['files', 'Files'], ['recycle', 'Recycle bin'], ['cleanup', 'Space used'], ['dups', 'Double files']] },
+  { id: 'appsx', icon: 'box', label: 'Apps', tabs: [['apps', 'My apps'], ['store', 'App store'], ['containers', 'Containers']] },
+  { id: 'vms', icon: 'monitor', label: 'Virtual machines', tabs: [['vms', 'Virtual machines', 'vms']], need: 'vms' },
+  { id: 'systemx', icon: 'settings', label: 'System', tabs: [['system', 'Settings'], ['network', 'Network'], ['power', 'Updates & power'], ['logs', 'Services & logs']] },
 ];
-
+const tabOk = tab => !tab[2] || FEAT[tab[2]];
+const sectionOf = page => SECTIONS.find(s => s.tabs.some(x => x[0] === page)) || SECTIONS[0];
+// flat list of all pages (used by search and page titles)
+const NAV = SECTIONS.flatMap(s => s.tabs.map(x => ({ id: x[0], icon: s.icon, label: x[1], section: s.label, need: x[2] })));
 
 const App = {
   hello: null, page: null, refreshTimer: null,
@@ -127,10 +116,7 @@ const App = {
     $('#brandLogo').innerHTML = logoSVG(36);
     $('#hostName').textContent = this.hello.hostname;
     FEAT = Object.assign(FEAT, this.hello.features || {});
-    const navShow = n => !((n.id === 'datasets' || n.id === 'snapshots') && !FEAT.zfs) && !(n.id === 'vms' && !FEAT.vms);
-    const navLabel = n => n.id === 'storage' && !FEAT.disks ? 'Storage' : n.label;
-    $('#nav').innerHTML = NAV.filter(navShow).filter((n, i, a) => !n.group || (a[i + 1] && !a[i + 1].group)).map(n => n.group ? `<div class="nav-group">${t(n.group)}</div>`
-      : `<a class="nav-item" href="#${n.id}" data-page="${n.id}"><i data-i="${n.icon}"></i><span>${t(navLabel(n))}</span>${n.id === 'power' && this.hello.update ? '<em>1</em>' : ''}${n.id === 'apps' && this.hello.appUpdates ? '<em>' + this.hello.appUpdates + '</em>' : ''}</a>`).join('');
+    this.drawNav();
     $$('[data-t]').forEach(el => { el.dataset.src = el.dataset.src || el.textContent; el.textContent = t(el.dataset.src); });
     hydrateIcons(document);
     $('#logoutBtn').onclick = async () => { await api('logout', {}); location.hash = ''; location.reload(); };
@@ -144,16 +130,36 @@ const App = {
     this.route();
   },
 
+  // badges: a new Orbit version (System > Updates) and app updates (Apps > My apps)
+  badge(page) {
+    if (page === 'power' && this.hello.update) return '<em>1</em>';
+    if (page === 'apps' && this.hello.appUpdates) return '<em>' + this.hello.appUpdates + '</em>';
+    return '';
+  },
+  drawNav() {
+    $('#nav').innerHTML = SECTIONS.filter(s => !s.need || FEAT[s.need]).map(s => {
+      const b = s.tabs.map(x => this.badge(x[0])).join('');
+      return `<a class="nav-item" href="#${s.tabs[0][0]}" data-sec="${s.id}"><i data-i="${s.icon}"></i><span>${t(s.label)}</span>${b ? b.match(/<em>.*?<\/em>/)[0] : ''}</a>`;
+    }).join('');
+    hydrateIcons($('#nav'));
+  },
+
   route() {
     const id = (location.hash || '#overview').slice(1).split('/')[0] || 'overview';
     const page = Pages[id] ? id : 'overview';
-    $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.page === page));
+    const sec = sectionOf(page);
+    $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.sec === sec.id));
+    // remember the last tab of each part, so the menu brings you back there
+    const link = $(`.nav-item[data-sec="${sec.id}"]`); if (link) link.setAttribute('href', '#' + page);
+    const tabs = sec.tabs.filter(tabOk);
+    const st = $('#subtabs');
+    st.hidden = tabs.length < 2;
+    st.innerHTML = tabs.length < 2 ? '' : tabs.map(x => `<a href="#${x[0]}" class="${x[0] === page ? 'on' : ''}">${t(x[1])}${this.badge(x[0])}</a>`).join('');
     $('#side').classList.remove('open');
     if (this.page && Pages[this.page].leave) Pages[this.page].leave();
     clearInterval(this.refreshTimer);
     this.page = page;
-    const n = NAV.find(x => x.id === page);
-    $('#pageTitle').textContent = t(n ? (page === 'storage' && !FEAT.disks ? 'Storage' : n.label) : page);
+    $('#pageTitle').textContent = t(sec.label);
     $('#pageActions').innerHTML = '';
     $('#page').innerHTML = '<div class="empty"><div class="spinner" style="margin:auto"></div></div>';
     $('#main').scrollTop = 0;

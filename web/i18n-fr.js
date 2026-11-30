@@ -647,3 +647,4 @@ Object.assign(I18N.fr, {
 "{x} freed": "{x} libérés",
 "Measure space": "Mesurer l'espace"
 });
+Object.assign(I18N.fr, {"Containers": "Conteneurs", "Shared folders": "Dossiers partagés", "Space used": "Espace utilisé"});

@@ -18,6 +18,7 @@ async function needAppsPath() {
 Pages.apps = {
   tab: 'apps',
   async show(el) {
+    this.tab = App.page === 'containers' ? 'containers' : 'apps'; // My apps and Containers are tabs of Apps
     App.actions(`<button class="btn" id="aUpd"><i data-i="refresh"></i>${t('Check for updates')}</button><button class="btn" id="aCustom"><i data-i="code"></i>${t('Custom app')}</button><a class="btn primary" href="#store"><i data-i="store"></i>${t('App store')}</a>`);
     $('#aCustom').onclick = () => customApp();
     $('#aUpd').onclick = () => busy($('#aUpd'), async () => { const u = await api('apps/updates?check=1'); toast(u.apps.length ? u.apps.length + ' ' + t('updates available') : t('All apps are up to date')); this.show(el); });
@@ -28,12 +29,9 @@ Pages.apps = {
     const other = cs.filter(c => !own.has(c.project));
     const nUpd = apps.filter(a => a.update).length;
     render(el, `${nUpd ? `<div class="alert good"><i data-i="sparkle"></i><div class="grow"><b>${nUpd} ${t(nUpd === 1 ? 'app has an update' : 'apps have an update')}</b></div><button class="btn sm primary" id="updAll"><i data-i="download"></i>${t('Update all')}</button></div>` : ''}${!info.running ? `<div class="alert bad"><i data-i="alert"></i><div class="grow"><b>${t('Apps cannot run right now.')}</b><div class="small">${t('Docker, the program that runs the apps, is stopped.')}</div></div><button class="btn sm primary" id="dkStart"><i data-i="power"></i>${t('Start Docker')}</button></div>` : ''}
-      <div class="tabs"><button data-tab="apps" class="${this.tab === 'apps' ? 'on' : ''}"><i data-i="box"></i>${t('Apps')}<em>${apps.length}</em></button>
-      <button data-tab="containers" class="${this.tab === 'containers' ? 'on' : ''}"><i data-i="layers"></i>${t('All containers')}<em>${cs.length}</em></button></div>
       <div id="apBody"></div>
       <div class="muted small mt">${info.appsPath ? `${t('Apps save their data in')} <span class="mono">${esc(info.appsPath)}</span>` : t('No folder for app data yet. It is chosen by itself when you install the first app.')} <a id="apChange" style="cursor:pointer;margin-left:6px">${t('change')}</a>${info.version ? ` · Docker ${esc(info.version)}` : ''}</div>`);
     const dk = $('#dkStart', el); if (dk) dk.onclick = () => busy(dk, async () => { await api('services', { id: 'docker', action: 'start' }); toast(t('Docker started')); App.reload(); });
-    $$('.tabs button', el).forEach(b => b.onclick = () => { this.tab = b.dataset.tab; this.show(el); });
     $('#apChange').onclick = () => {
       const m = modal({ title: t('Apps folder'), icon: 'folder', body: `<p class="muted" style="margin-top:0">${t('Apps that are already installed stay in the old folder.')}</p>${field(t('Folder'), `<div class="input-row"><input type="text" id="apPath" value="${esc(info.appsPath || '')}"><button class="btn" id="apPick"><i data-i="folder"></i></button></div>`)}`, foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="apOk">${t('Save')}</button>` });
       m.$('#apPick').onclick = () => pickFolder(m.$('#apPath').value, p => m.$('#apPath').value = p);
@@ -229,3 +227,6 @@ Pages.store = {
     });
   }
 };
+
+// Apps > Containers: every Docker container, also ones not made by Orbit
+Pages.containers = { show(el) { return Pages.apps.show(el); } };

@@ -76,9 +76,8 @@ Pages.storage = {
     try { [pools, disks] = await Promise.all([api('pools'), api('disks')]); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
     this.pools = pools.pools; this.disks = disks; this.zfs = pools.zfs;
     const free = disks.filter(d => d.usage === 'free').length;
-    render(el, `<div class="tabs"><button data-tab="pools" class="${this.tab === 'pools' ? 'on' : ''}"><i data-i="pool"></i>${t('Pools')}<em>${this.pools.length}</em></button>
-      <button data-tab="disks" class="${this.tab === 'disks' ? 'on' : ''}"><i data-i="disk"></i>${t('Disks')}<em>${disks.length}</em></button></div><div id="stBody"></div>`);
-    $$('.tabs button', el).forEach(b => b.onclick = () => { this.tab = b.dataset.tab; this.show(el); });
+    this.tab = App.page === 'disks' ? 'disks' : 'pools'; // Pools and Disks are tabs of Storage
+    render(el, `<div id="stBody"></div>`);
     if (!this.zfs) $('#stBody').insertAdjacentHTML('beforebegin', `<div class="alert bad"><i data-i="alert"></i><div>${t('ZFS is not loaded on this system. Pools are not available.')}</div></div>`);
     if (this.tab === 'pools') this.renderPools($('#stBody'), free); else this.renderDisks($('#stBody'));
     hydrateIcons(el);
@@ -623,3 +622,6 @@ Pages.snapshots = {
     if (x.id) m.$('#tkDel').onclick = () => busy(m.$('#tkDel'), async () => { await api('snaptasks/delete', { id: x.id }); m.close(); App.reload(); });
   }
 };
+
+// Storage > Disks is the same page, on the disks part
+Pages.disks = { show(el) { return Pages.storage.show(el); } };
