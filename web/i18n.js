@@ -26,7 +26,7 @@ function tJob(s) {
   const map = [[/^Create pool (.+)$/, 'Create pool {x}'], [/^Install (.+)$/, 'Install {x}'], [/^Start (.+)$/, 'Start {x}'], [/^Stop (.+)$/, 'Stop {x}'],
     [/^Restart (.+)$/, 'Restart {x}'], [/^Update Orbit to (.+)$/, 'Update Orbit to {x}'], [/^Update (.+)$/, 'Update {x}'], [/^Remove (.+)$/, 'Remove {x}'],
     [/^Apply (.+)$/, 'Apply {x}'], [/^Create VM (.+)$/, 'Create VM {x}'], [/^Clone VM (.+)$/, 'Clone VM {x}'], [/^Undo update of (.+)$/, 'Undo update of {x}'], [/^Format (.+) as (.+)$/, 'Format {x} as {y}']];
-  if (['Import pool', 'System update', 'Turn on virtual machines', 'Move files', 'Copy files'].includes(s)) return t(s);
+  if (['Import pool', 'System update', 'Turn on virtual machines', 'Move files', 'Copy files', 'Measure space', 'Find double files'].includes(s)) return t(s);
   for (const [re, k] of map) { const m = s.match(re); if (m) return tf(k, m[1], m[2]); }
   return s;
 }
@@ -676,4 +676,38 @@ Object.assign(I18N.nl, {
 "The app goes back to its version and data from before the update of {x}. Changes made in the app since then are lost.": "De app gaat terug naar de versie en gegevens van vóór de update van {x}. Wat je sindsdien in de app hebt veranderd, is weg.",
 "The app goes back to its version from before the update of {x}. Its data is not put back, that only works when apps are on a ZFS pool.": "De app gaat terug naar de versie van vóór de update van {x}. De gegevens gaan niet terug; dat kan alleen als apps op een ZFS-pool staan.",
 "{x} of {y} done": "{x} van {y} klaar"
+});
+
+// 0.6.1: clean up
+Object.assign(I18N.nl, {
+"Clean up": "Opruimen",
+"Delete ticked copies": "Aangevinkte kopieën verwijderen",
+"Double files": "Dubbele bestanden",
+"Find double files": "Dubbele bestanden zoeken",
+"Measure again": "Opnieuw meten",
+"Measure now": "Nu meten",
+"Measuring...": "Bezig met meten...",
+"No double files": "Geen dubbele bestanden",
+"Open in Files": "Openen in Bestanden",
+"Orbit looks for files that are on your NAS more than once (1 MB and bigger), so you can remove the extra copies. App data and the recycle bin are skipped.": "Orbit zoekt bestanden die meer dan één keer op je NAS staan (1 MB en groter), zodat je de extra kopieën kunt weghalen. App-gegevens en de prullenbak worden overgeslagen.",
+"Orbit measures all folders and shows the biggest first. This can take a few minutes with a lot of files.": "Orbit meet alle mappen en laat de grootste eerst zien. Met veel bestanden kan dit een paar minuten duren.",
+"Search again": "Opnieuw zoeken",
+"Search now": "Nu zoeken",
+"Searching...": "Bezig met zoeken...",
+"Tick all copies, keep the oldest": "Vink alle kopieën aan, houd de oudste",
+"What takes space": "Wat neemt ruimte in",
+"What takes up your space?": "Wat neemt je ruimte in?",
+"already busy": "al bezig",
+"keep at least one copy of each file": "houd minstens één kopie van elk bestand",
+"measured": "gemeten",
+"oldest": "oudste",
+"And smaller items: {x}": "En kleinere items: {x}",
+"Orbit checked {x} files and found no copies.": "Orbit heeft {x} bestanden gecontroleerd en geen kopieën gevonden.",
+"Showing the {x} biggest. Delete these first, then search again.": "De {x} grootste worden getoond. Verwijder deze eerst en zoek dan opnieuw.",
+"{x} can be freed": "{x} kan vrijkomen",
+"{x} copies are deleted for good. The other copy of each file stays.": "{x} kopieën worden definitief verwijderd. De andere kopie van elk bestand blijft.",
+"{x} copies ticked, frees {y}": "{x} kopieën aangevinkt, maakt {y} vrij",
+"{x} files have one or more copies. Tick the copies you do not need. One copy always stays.": "{x} bestanden hebben een of meer kopieën. Vink de kopieën aan die je niet nodig hebt. Eén kopie blijft altijd staan.",
+"{x} freed": "{x} vrijgemaakt",
+"Measure space": "Ruimte meten"
 });

@@ -614,3 +614,37 @@ Object.assign(I18N.de, {
 "The app goes back to its version from before the update of {x}. Its data is not put back, that only works when apps are on a ZFS pool.": "Die App geht zurück zur Version vor dem Update vom {x}. Die Daten kommen nicht zurück, das geht nur auf einem ZFS-Pool.",
 "{x} of {y} done": "{x} von {y} erledigt"
 });
+
+// 0.6.1: clean up
+Object.assign(I18N.de, {
+"Clean up": "Aufräumen",
+"Delete ticked copies": "Markierte Kopien löschen",
+"Double files": "Doppelte Dateien",
+"Find double files": "Doppelte Dateien finden",
+"Measure again": "Neu messen",
+"Measure now": "Jetzt messen",
+"Measuring...": "Messe...",
+"No double files": "Keine doppelten Dateien",
+"Open in Files": "In Dateien öffnen",
+"Orbit looks for files that are on your NAS more than once (1 MB and bigger), so you can remove the extra copies. App data and the recycle bin are skipped.": "Orbit sucht Dateien, die mehrfach auf deinem NAS liegen (ab 1 MB), damit du die Extra-Kopien entfernen kannst. App-Daten und der Papierkorb werden übersprungen.",
+"Orbit measures all folders and shows the biggest first. This can take a few minutes with a lot of files.": "Orbit misst alle Ordner und zeigt die größten zuerst. Bei vielen Dateien kann das ein paar Minuten dauern.",
+"Search again": "Erneut suchen",
+"Search now": "Jetzt suchen",
+"Searching...": "Suche...",
+"Tick all copies, keep the oldest": "Alle Kopien markieren, älteste behalten",
+"What takes space": "Was Platz belegt",
+"What takes up your space?": "Was belegt deinen Platz?",
+"already busy": "läuft bereits",
+"keep at least one copy of each file": "behalte mindestens eine Kopie jeder Datei",
+"measured": "gemessen",
+"oldest": "älteste",
+"And smaller items: {x}": "Und kleinere Elemente: {x}",
+"Orbit checked {x} files and found no copies.": "Orbit hat {x} Dateien geprüft und keine Kopien gefunden.",
+"Showing the {x} biggest. Delete these first, then search again.": "Die {x} größten werden gezeigt. Lösche diese zuerst und suche dann erneut.",
+"{x} can be freed": "{x} können frei werden",
+"{x} copies are deleted for good. The other copy of each file stays.": "{x} Kopien werden endgültig gelöscht. Die andere Kopie jeder Datei bleibt.",
+"{x} copies ticked, frees {y}": "{x} Kopien markiert, gibt {y} frei",
+"{x} files have one or more copies. Tick the copies you do not need. One copy always stays.": "{x} Dateien haben eine oder mehr Kopien. Markiere die Kopien, die du nicht brauchst. Eine Kopie bleibt immer.",
+"{x} freed": "{x} freigegeben",
+"Measure space": "Platz messen"
+});

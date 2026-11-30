@@ -480,3 +480,10 @@ body:has(#drawer:not([hidden])) .upload-card { right: 472px; }
 .gs-step.done .gs-n { background: rgba(52,211,153,.15); color: var(--good); }
 .gs-step.done b { color: var(--muted); text-decoration: line-through; }
 .gs-n i { width: 16px; height: 16px; }
+
+/* clean up page */
+.space-row { align-items: center; }
+.bar.sm { height: 6px; }
+.dup-group .dup-file { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; }
+.dup-group .dup-file:first-of-type { margin-top: 10px; }
+.dup-file input:disabled + span { opacity: .35; }

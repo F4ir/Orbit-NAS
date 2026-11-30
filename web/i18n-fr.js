@@ -613,3 +613,37 @@ Object.assign(I18N.fr, {
 "The app goes back to its version from before the update of {x}. Its data is not put back, that only works when apps are on a ZFS pool.": "L'app revient à sa version d'avant la mise à jour du {x}. Ses données ne reviennent pas, cela ne marche que sur un pool ZFS.",
 "{x} of {y} done": "{x} sur {y} faits"
 });
+
+// 0.6.1: clean up
+Object.assign(I18N.fr, {
+"Clean up": "Nettoyer",
+"Delete ticked copies": "Supprimer les copies cochées",
+"Double files": "Fichiers en double",
+"Find double files": "Trouver les fichiers en double",
+"Measure again": "Mesurer à nouveau",
+"Measure now": "Mesurer maintenant",
+"Measuring...": "Mesure...",
+"No double files": "Aucun fichier en double",
+"Open in Files": "Ouvrir dans Fichiers",
+"Orbit looks for files that are on your NAS more than once (1 MB and bigger), so you can remove the extra copies. App data and the recycle bin are skipped.": "Orbit cherche les fichiers présents plusieurs fois sur votre NAS (1 Mo et plus) pour retirer les copies en trop. Les données des apps et la corbeille sont ignorées.",
+"Orbit measures all folders and shows the biggest first. This can take a few minutes with a lot of files.": "Orbit mesure tous les dossiers et montre d'abord les plus gros. Avec beaucoup de fichiers, cela peut prendre quelques minutes.",
+"Search again": "Chercher à nouveau",
+"Search now": "Chercher maintenant",
+"Searching...": "Recherche...",
+"Tick all copies, keep the oldest": "Cocher toutes les copies, garder la plus ancienne",
+"What takes space": "Ce qui prend de la place",
+"What takes up your space?": "Qu'est-ce qui prend votre place ?",
+"already busy": "déjà en cours",
+"keep at least one copy of each file": "gardez au moins une copie de chaque fichier",
+"measured": "mesuré",
+"oldest": "la plus ancienne",
+"And smaller items: {x}": "Et éléments plus petits : {x}",
+"Orbit checked {x} files and found no copies.": "Orbit a vérifié {x} fichiers et n'a trouvé aucune copie.",
+"Showing the {x} biggest. Delete these first, then search again.": "Les {x} plus gros sont affichés. Supprimez-les d'abord, puis cherchez à nouveau.",
+"{x} can be freed": "{x} peuvent être libérés",
+"{x} copies are deleted for good. The other copy of each file stays.": "{x} copies sont supprimées définitivement. L'autre copie de chaque fichier reste.",
+"{x} copies ticked, frees {y}": "{x} copies cochées, libère {y}",
+"{x} files have one or more copies. Tick the copies you do not need. One copy always stays.": "{x} fichiers ont une ou plusieurs copies. Cochez les copies inutiles. Une copie reste toujours.",
+"{x} freed": "{x} libérés",
+"Measure space": "Mesurer l'espace"
+});
