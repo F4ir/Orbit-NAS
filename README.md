@@ -58,7 +58,7 @@ Pick what fits you. All of them end the same way: open the address on the screen
 
 ### 1. On a PC or server (USB stick)
 
-1. Download `orbit-<version>-amd64.iso` from the [latest release](https://github.com/F4ir/Orbit-NAS/releases/latest).
+1. Download the [Orbit installer ISO](https://github.com/F4ir/Orbit-NAS/releases/download/installer/orbit-installer-amd64.iso) (about 1 GB). It is always the same file: during the install it takes the newest Orbit version by itself.
 2. Put it on a USB stick with [balenaEtcher](https://etcher.balena.io) or [Rufus](https://rufus.ie).
 3. Start the PC from the stick. The installer starts by itself.
 4. Pick the disk for the system (a small SSD is perfect), confirm, and set a console password.
