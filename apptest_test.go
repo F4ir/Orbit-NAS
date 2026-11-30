@@ -258,3 +258,109 @@ func TestCustomApp(t *testing.T) {
 	}
 	t.Log("custom app: install, .env, compose edit, broken file, open button all OK")
 }
+
+// Undo of an app update: old image and old data come back. ORBIT_APPTEST=undo, on a ZFS pool.
+func TestAppUndo(t *testing.T) {
+	if !strings.Contains(os.Getenv("ORBIT_APPTEST"), "undo") {
+		t.Skip("set ORBIT_APPTEST=undo")
+	}
+	base := "/mnt/data/.apptest-undo"
+	os.MkdirAll(base, 0775)
+	dataDir = t.TempDir()
+	loadState()
+	withState(func(s *State) error { s.Settings.AppsPath = base; return nil })
+	name, port := "at-undo", freePort("18090")
+	dir := filepath.Join(base, name)
+	cc := composeCmd()
+	defer func() {
+		exec.Command(cc[0], append(append([]string{}, cc[1:]...), "-p", name, "-f", filepath.Join(dir, "compose.yml"), "down", "-v")...).Run()
+		dropUndo(readAppMeta(name).Undo)
+		os.RemoveAll(base)
+		exec.Command("docker", "rmi", "nginx:alpine", "nginx:1.27-alpine").Run()
+	}()
+	// pretend nginx:alpine on this NAS is an old version
+	if out, err := exec.Command("docker", "pull", "-q", "nginx:1.27-alpine").CombinedOutput(); err != nil {
+		t.Fatalf("pull: %s", out)
+	}
+	exec.Command("docker", "tag", "nginx:1.27-alpine", "nginx:alpine").Run()
+	imgID := func() string {
+		o, _ := exec.Command("docker", "inspect", "--format", "{{.Image}}", name+"-web-1").Output()
+		return strings.TrimSpace(string(o))
+	}
+	wait := func(j *Job) string {
+		for i := 0; i < 300; i++ {
+			jobMu.Lock()
+			st := j.Status
+			jobMu.Unlock()
+			if st != "running" {
+				return st
+			}
+			time.Sleep(time.Second)
+		}
+		return "timeout"
+	}
+	get := func() string {
+		for i := 0; i < 20; i++ {
+			if r, err := http.Get("http://127.0.0.1:" + port + "/"); err == nil {
+				b := new(bytes.Buffer)
+				b.ReadFrom(r.Body)
+				r.Body.Close()
+				return b.String()
+			}
+			time.Sleep(time.Second)
+		}
+		return "no answer"
+	}
+	compose := "services:\n  web:\n    image: nginx:alpine\n    ports:\n      - " + port + ":80\n    volumes:\n      - ./data:/usr/share/nginx/html:ro\n"
+	c, b := call(t, apiAppInstall, "POST", "/", map[string]any{"template": "custom", "name": name, "compose": compose})
+	var j Job
+	json.Unmarshal(b, &j)
+	jobMu.Lock()
+	jp := jobs[len(jobs)-1]
+	jobMu.Unlock()
+	if c != 200 || wait(jp) != "done" {
+		t.Fatalf("install %d %s", c, b)
+	}
+	os.WriteFile(filepath.Join(dir, "data", "index.html"), []byte("version one"), 0644)
+	oldID := imgID()
+	if !strings.Contains(get(), "version one") {
+		t.Fatal("app does not answer")
+	}
+	// update: pulls the real newest nginx:alpine
+	if st := wait(updateApp(name)); st != "done" {
+		t.Fatalf("update %s", st)
+	}
+	newID := imgID()
+	if newID == oldID || newID == "" {
+		t.Fatalf("update did not change the image (%s)", newID)
+	}
+	m := readAppMeta(name)
+	if m.Undo == nil || m.Undo.Snapshot == "" || len(m.Undo.Images) != 1 {
+		t.Fatalf("no undo info: %+v", m.Undo)
+	}
+	snap := m.Undo.Snapshot
+	os.WriteFile(filepath.Join(dir, "data", "index.html"), []byte("version two"), 0644)
+	// undo
+	if st := wait(undoApp(name)); st != "done" {
+		jobMu.Lock()
+		lg := jobs[len(jobs)-1].Log
+		jobMu.Unlock()
+		t.Fatalf("undo %s: %v", st, lg)
+	}
+	if got := imgID(); got != oldID {
+		t.Errorf("image not back: %s want %s", got, oldID)
+	}
+	if got := get(); !strings.Contains(got, "version one") {
+		t.Errorf("data not back: %s", got)
+	}
+	if readAppMeta(name).Undo != nil {
+		t.Error("undo info not cleared")
+	}
+	if out, _ := exec.Command("zfs", "list", "-H", "-t", "snapshot", "-o", "name").Output(); strings.Contains(string(out), snap) {
+		t.Error("snapshot left behind")
+	}
+	if out, _ := exec.Command("docker", "images", "--format", "{{.Repository}}").Output(); strings.Contains(string(out), "orbit-undo/"+name) {
+		t.Error("undo image tag left behind")
+	}
+	t.Log("update + undo: image and data back, snapshot and tags cleaned")
+}

@@ -89,6 +89,11 @@ Pages.apps = {
   appMenu(btn, a) {
     popMenu(btn, [
       { icon: 'download', label: t('Update'), run: async () => { if (await runJob(api('apps/action', { name: a.name, action: 'update' }), t('App updated'))) App.reload(); } },
+      a.undo ? { icon: 'undo', label: t('Undo last update'), run: async () => {
+        const when = fmtDate(a.undo);
+        if (!(await confirmBox({ title: t('Undo last update'), text: a.undoData ? tf('The app goes back to its version and data from before the update of {x}. Changes made in the app since then are lost.', when) : tf('The app goes back to its version from before the update of {x}. Its data is not put back, that only works when apps are on a ZFS pool.', when), ok: t('Undo update') }))) return;
+        if (await runJob(api('apps/action', { name: a.name, action: 'undo' }), t('Update undone'))) App.reload();
+      } } : null,
       { icon: 'clock', label: a.autoUpdate ? t('Stop updating automatically') : t('Update automatically (at night)'), run: async () => { await api('apps/autoupdate', { name: a.name, on: !a.autoUpdate }); toast(t('Saved')); App.reload(); } },
       { icon: 'logs', label: t('Logs'), run: () => showLogs(a.title, () => api('apps/action', { name: a.name, action: 'logs' })) },
       { icon: 'settings', label: t('App settings'), run: () => editCompose(a) },

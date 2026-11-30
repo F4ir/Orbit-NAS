@@ -3,6 +3,8 @@
 const fileIcon = e => e.dir ? 'folder' : /\.(jpe?g|png|gif|webp|heic|bmp|svg)$/i.test(e.name) ? 'camera' : /\.(mp4|mkv|avi|mov|webm|mp3|flac|wav|m4a|ogg)$/i.test(e.name) ? 'play' : /\.(zip|rar|7z|tar|gz|iso)$/i.test(e.name) ? 'box' : 'logs';
 const canEdit = (n, size) => size < 2e6 && (/\.(txt|log|md|json|csv|ya?ml|conf|cfg|ini|env|toml|xml|properties|sh|py|js|css|html?|php|lua|rules|list)$/i.test(n) || /^(\.env|[A-Za-z]+file|[^.]+)$/.test(n));
 const canPreview = n => /\.(jpe?g|png|gif|webp|bmp|mp4|webm|mp3|wav|ogg|m4a|pdf|txt|log|md|json|csv)$/i.test(n);
+const isPic = n => /\.(jpe?g|png|gif|webp|bmp)$/i.test(n);
+const thumbUrl = p => '/api/files/thumb?path=' + encodeURIComponent(p);
 const dlUrl = (p, inline) => '/api/files/download?path=' + encodeURIComponent(p) + (inline ? '&inline=1' : '');
 
 Pages.files = {
@@ -25,18 +27,25 @@ Pages.files = {
     const parts = r.path.split('/').filter(Boolean);
     const crumbs = parts.map((x, i) => `<a data-go="/${parts.slice(0, i + 1).join('/')}">${esc(i === 0 ? t('All storage') : x)}</a>`).join('<span class="dim"> / </span>');
     render(el, `<div class="row wrap files-top"><div class="crumbs" style="margin:0;font-size:14px">${crumbs}</div><span class="spacer"></span>
-        ${r.path !== '/mnt' ? `<span class="dim small">${fmtBytes(r.free)} ${t('free')}</span>` : ''}</div>
+        ${r.path !== '/mnt' ? `<span class="dim small">${fmtBytes(r.free)} ${t('free')}</span>` : ''}
+        <div class="seg" id="fView"><button data-v="list" class="${this.view() === 'list' ? 'on' : ''}" title="${t('List')}"><i data-i="logs"></i></button><button data-v="grid" class="${this.view() === 'grid' ? 'on' : ''}" title="${t('Gallery')}"><i data-i="camera"></i></button></div></div>
       <div id="fBar" class="files-bar" hidden></div>
       <div class="card files-drop" id="fDrop" style="padding:6px 8px">
-        ${r.entries.length ? `<div class="files-list">${r.entries.map((e, i) => `<div class="file-row" data-i="${i}">
+        ${r.entries.length ? (this.view() === 'grid' ? `<div class="files-grid">${r.entries.map((e, i) => `<div class="file-row tile" data-i="${i}">
+          <div class="pic">${!e.dir && isPic(e.name) ? `<img loading="lazy" src="${thumbUrl(r.path + '/' + e.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'dim'}))">` : `<i data-i="${fileIcon(e)}" class="${e.dir ? 'ok-acc' : 'dim'}"></i>`}</div>
           <label class="file-chk"><input type="checkbox" data-c="${i}"><span></span></label>
-          <i data-i="${fileIcon(e)}" class="${e.dir ? 'ok-acc' : 'dim'}"></i>
+          <button class="icon-btn" data-m="${i}"><i data-i="more"></i></button>
+          <div class="tname" title="${esc(e.name)}">${esc(e.name)}</div></div>`).join('')}</div>`
+          : `<div class="files-list">${r.entries.map((e, i) => `<div class="file-row" data-i="${i}">
+          <label class="file-chk"><input type="checkbox" data-c="${i}"><span></span></label>
+          ${!e.dir && isPic(e.name) ? `<img class="mini" loading="lazy" src="${thumbUrl(r.path + '/' + e.name)}" alt="">` : `<i data-i="${fileIcon(e)}" class="${e.dir ? 'ok-acc' : 'dim'}"></i>`}
           <div class="file-name"><b>${esc(e.name)}</b><small>${e.dir ? '' : fmtBytes(e.size) + ' · '}${fmtDate(e.modified)}</small></div>
-          <button class="icon-btn" data-m="${i}"><i data-i="more"></i></button></div>`).join('')}</div>`
+          <button class="icon-btn" data-m="${i}"><i data-i="more"></i></button></div>`).join('')}</div>`)
         : emptyState('folder', r.path === '/mnt' ? t('No storage yet') : t('This folder is empty'), r.path === '/mnt' ? t('Create a pool or connect a disk first.') : t('Drop files here or press Upload.'))}
       </div>
       <div id="fProg"></div>`);
     $$('[data-go]', el).forEach(a => a.onclick = () => this.go(a.dataset.go));
+    $$('#fView [data-v]', el).forEach(b => b.onclick = () => { localStorage.setItem('filesView', b.dataset.v); this.load(); });
     $$('.file-row', el).forEach(row => {
       const e = r.entries[row.dataset.i];
       row.onclick = ev => {
@@ -117,8 +126,10 @@ Pages.files = {
     ta.onkeydown = ev => { if (ev.key === 'Tab') { ev.preventDefault(); const s = ta.selectionStart; ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(ta.selectionEnd); ta.selectionStart = ta.selectionEnd = s + 2; } if ((ev.ctrlKey || ev.metaKey) && ev.key === 's') { ev.preventDefault(); m.$('#feOk').click(); } };
     m.$('#feOk').onclick = () => busy(m.$('#feOk'), async () => { await api('files/save', { path: p, content: ta.value }); toast(t('Saved')); m.close(); this.load(); });
   },
+  view() { return localStorage.getItem('filesView') || 'list'; },
   open(e) {
     const p = this.full(e.name);
+    if (isPic(e.name)) return this.viewer(e);
     if (!canPreview(e.name)) { if (canEdit(e.name, e.size)) return this.editText(e); location.href = dlUrl(p); return; }
     const u = dlUrl(p, true);
     let body;
@@ -130,6 +141,29 @@ Pages.files = {
     const m = modal({ title: e.name, icon: fileIcon(e), size: 'xl', body, foot: `<a class="btn" href="${dlUrl(p)}"><i data-i="download"></i>${t('Download')}</a><button class="btn" data-close>${t('Close')}</button>` });
     const pre = m.$('#pvText');
     if (pre) fetch(u).then(r => r.text()).then(tx => pre.textContent = tx.length > 500000 ? tx.slice(0, 500000) + '\n…' : tx);
+  },
+  // photo viewer: arrow keys or buttons go to the next and previous picture in this folder
+  viewer(e) {
+    const pics = this.data.entries.filter(x => !x.dir && isPic(x.name));
+    let i = Math.max(0, pics.findIndex(x => x.name === e.name));
+    const m = modal({ title: e.name, icon: 'camera', size: 'xl',
+      body: `<div class="viewer"><button class="icon-btn nav" id="vwPrev"><i data-i="chevron" style="transform:rotate(180deg)"></i></button><img id="vwImg" alt=""><button class="icon-btn nav" id="vwNext"><i data-i="chevron"></i></button></div><div class="dim small" id="vwInfo" style="text-align:center;margin-top:8px"></div>`,
+      foot: `<a class="btn" id="vwDl"><i data-i="download"></i>${t('Download')}</a><button class="btn" data-close>${t('Close')}</button>` });
+    const show = () => {
+      const x = pics[i], p = this.full(x.name);
+      m.$('#vwImg').src = dlUrl(p, true);
+      m.$('.modal-head h2').textContent = x.name;
+      m.$('#vwInfo').textContent = `${i + 1} / ${pics.length} · ${fmtBytes(x.size)} · ${fmtDate(x.modified)}`;
+      m.$('#vwDl').href = dlUrl(p);
+      m.$('#vwPrev').style.visibility = i > 0 ? '' : 'hidden';
+      m.$('#vwNext').style.visibility = i < pics.length - 1 ? '' : 'hidden';
+    };
+    const step = d => { if (pics[i + d]) { i += d; show(); } };
+    m.$('#vwPrev').onclick = () => step(-1); m.$('#vwNext').onclick = () => step(1);
+    const key = ev => { if (!document.body.contains(m.$('#vwImg'))) { document.removeEventListener('keydown', key); return; } if (ev.key === 'ArrowLeft') step(-1); if (ev.key === 'ArrowRight') step(1); };
+    document.addEventListener('keydown', key);
+    let sx = null; m.$('#vwImg').ontouchstart = ev => sx = ev.touches[0].clientX; m.$('#vwImg').ontouchend = ev => { if (sx !== null) { const d = ev.changedTouches[0].clientX - sx; if (Math.abs(d) > 50) step(d < 0 ? 1 : -1); sx = null; } };
+    show();
   },
   mkdir() {
     if (this.path === '/mnt') { toast(t('Open a pool or disk first'), 'bad'); return; }

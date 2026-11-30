@@ -232,6 +232,7 @@ func updateApp(name string) *Job {
 	}
 	cc := composeCmd()
 	return startJobFunc("Update "+name, func(j *Job) error {
+		prepareUndo(j, name, dir)
 		base := append(append([]string{}, cc[1:]...), "-p", name, "-f", filepath.Join(dir, "compose.yml"))
 		if err := j.execEnv(nil, dir, cc[0], append(append([]string{}, base...), "pull")...); err != nil {
 			return err

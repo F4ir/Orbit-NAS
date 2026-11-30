@@ -16,7 +16,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.5.7"
+	Version = "0.6.0"
 	dataDir = "/var/lib/nasos"
 )
 
@@ -99,6 +99,7 @@ func main() {
 	go updateLoop()
 	go appUpdateLoop()
 	go recycleLoop()
+	go powerPlanLoop()
 	if *dev && os.Getenv("ORBIT_FILES_ROOT") != "" {
 		filesRoot = os.Getenv("ORBIT_FILES_ROOT") // only for testing
 	}

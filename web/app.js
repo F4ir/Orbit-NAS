@@ -133,6 +133,7 @@ const App = {
     $$('[data-t]').forEach(el => { el.dataset.src = el.dataset.src || el.textContent; el.textContent = t(el.dataset.src); });
     hydrateIcons(document);
     $('#logoutBtn').onclick = async () => { await api('logout', {}); location.hash = ''; location.reload(); };
+    $('#searchBtn').onclick = $('#searchTop').onclick = () => Search.open();
     $('#jobsBtn').onclick = () => { $('#drawer').hidden ? Jobs.show() : ($('#drawer').hidden = true); };
     $('#drawerClose').onclick = () => $('#drawer').hidden = true;
     $('#menuBtn').onclick = () => $('#side').classList.toggle('open');

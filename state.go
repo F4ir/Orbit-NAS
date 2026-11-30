@@ -66,6 +66,7 @@ type Settings struct {
 	HTTPPort    int            `json:"httpPort"`
 	HTTPSPort   int            `json:"httpsPort"`
 	Spindown    map[string]int `json:"spindown"`
+	TourDone    bool           `json:"tourDone"`    // the "Get started" list was closed
 	RecycleDays int            `json:"recycleDays"` // 0 = 30 days, -1 = never empty by itself
 	ShareOnline bool           `json:"shareOnline"` // share links work from the internet
 	ShareToken  string         `json:"shareToken"`  // own Cloudflare tunnel (empty = quick tunnel)
@@ -73,12 +74,14 @@ type Settings struct {
 }
 
 type State struct {
-	Admins    []Admin     `json:"admins"`
-	Shares    []Share     `json:"shares"`
-	Mounts    []Mount     `json:"mounts"`
-	SnapTasks []SnapTask  `json:"snapTasks"`
-	Links     []ShareLink `json:"links"`
-	Settings  Settings    `json:"settings"`
+	Admins      []Admin      `json:"admins"`
+	Shares      []Share      `json:"shares"`
+	Mounts      []Mount      `json:"mounts"`
+	SnapTasks   []SnapTask   `json:"snapTasks"`
+	Links       []ShareLink  `json:"links"`
+	PowerPlan   *PowerPlan   `json:"powerPlan,omitempty"`
+	WakeDevices []WakeDevice `json:"wakeDevices,omitempty"`
+	Settings    Settings     `json:"settings"`
 }
 
 var (

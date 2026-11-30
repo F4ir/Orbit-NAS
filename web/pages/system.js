@@ -7,7 +7,7 @@ Pages.system = {
       <div class="card"><h3><i data-i="info"></i>${t('General')}</h3>
         ${field(t('NAS name'), `<input type="text" id="syHost" value="${esc(s.hostname)}">`, t('The name in the network. Letters, numbers and - only.'))}
         ${field(t('Time zone'), `<select id="syTz">${s.timezones.map(z => `<option ${z === s.timezone ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>`)}
-        <button class="btn primary" id="sySave">${t('Save')}</button>
+        <div class="row wrap"><button class="btn primary" id="sySave">${t('Save')}</button>${App.hello.tourDone ? `<button class="btn ghost" id="syTour"><i data-i="sparkle"></i>${t('Show the first steps again')}</button>` : ''}</div>
       </div>
       <div class="card"><h3><i data-i="sparkle"></i>${t('Look')}</h3>
         ${field(t('Language'), `<select id="syLang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}
@@ -44,6 +44,7 @@ Pages.system = {
     if (FEAT.network) this.machine();
     $('#syDays').onchange = async e => { await api('system', { sessionDays: +e.target.value }); toast(t('Saved')); };
     $('#syPw').onclick = () => changeAdminPassword();
+    const gs = $('#syTour'); if (gs) gs.onclick = async () => { await api('system', { tourDone: false }); App.hello.tourDone = false; location.hash = 'overview'; };
     this.show2fa();
     $('#syHttps').onchange = async e => {
       const on = e.target.checked;
@@ -207,7 +208,8 @@ Pages.power = {
       <div class="card"><h3><i data-i="power"></i>${t('Power')}</h3>
         <p class="muted" style="margin-top:0">${t('Apps and file copies stop while the NAS restarts or is off.')}</p>
         <div class="row"><button class="btn" id="pwReboot"><i data-i="restart"></i>${t('Restart')}</button><button class="btn danger" id="pwOff"><i data-i="power"></i>${t('Shut down')}</button></div></div>
-    </div>`);
+    </div>
+    <div class="grid g2 mt"><div class="card" id="ppCard"><div class="spinner sm"></div></div><div class="card" id="wolCard"><div class="spinner sm"></div></div></div>`);
     const loadUp = async refresh => {
       try {
         const u = await api('system/updates' + (refresh ? '?refresh=1' : ''));
@@ -242,8 +244,53 @@ Pages.power = {
     $('#selfCheck').onclick = () => busy($('#selfCheck'), () => loadSelf(true));
     loadSelf(false);
     loadUp(false);
+    this.plan(); this.wol();
     $('#pwReboot').onclick = async () => { if (await confirmBox({ title: t('Restart'), text: t('The NAS restarts. This takes about a minute.'), ok: t('Restart') })) { await api('system/power', { action: 'reboot' }); this.down(t('Restarting...')); } };
     $('#pwOff').onclick = async () => { if (await confirmBox({ title: t('Shut down'), text: t('The NAS turns off. Turn it on again with the power button.'), ok: t('Shut down'), danger: true })) { await api('system/power', { action: 'shutdown' }); this.down(t('The NAS is turned off.')); } };
+  },
+  // turn off at night and on again in the morning
+  async plan() {
+    const box = $('#ppCard'); if (!box) return;
+    const r = await api('power/schedule');
+    const p = r.plan, days = [1, 2, 3, 4, 5, 6, 0];
+    const names = { 0: t('Sun'), 1: t('Mon'), 2: t('Tue'), 3: t('Wed'), 4: t('Thu'), 5: t('Fri'), 6: t('Sat') };
+    if (r.mode === 'container') { render(box, `<h3><i data-i="clock"></i>${t('Schedule')}</h3><p class="muted" style="margin:0">${t('This NAS runs in a container. Turning it on and off is done by the host (for example Proxmox).')}</p>`); return; }
+    render(box, `<h3><i data-i="clock"></i>${t('Schedule')}</h3>
+      <p class="muted" style="margin-top:0">${t('Turn the NAS off at night to save power, and on again in the morning.')}</p>
+      ${sw('ppOn', t('Use the schedule'), '', p.on)}
+      <div id="ppBox"><div class="grid g2">${field(t('Turn off at'), `<input type="time" id="ppOff" value="${esc(p.off)}">`, t('Waits until running tasks are done.'))}
+        ${field(t('Turn on at'), `<input type="time" id="ppWake" value="${esc(p.wake || '')}" ${r.canWake ? '' : 'disabled'}>`, r.canWake ? t('Empty = stays off until you press the power button.') : (r.mode === 'vm' ? t('A VM is started by its host, not by itself.') : t('This computer cannot wake up by itself (no RTC wake support).')))}</div>
+        <div class="chips" id="ppDays">${days.map(d => `<button class="chip ${p.days.includes(d) ? 'on' : ''}" data-d="${d}">${names[d]}</button>`).join('')}</div>
+        ${r.canWake ? `<p class="muted small">${t('Waking up uses the clock of the motherboard. On some computers this has to be allowed in the BIOS (often called RTC wake or Resume by alarm).')}</p>` : ''}
+      </div>
+      <button class="btn primary mt" id="ppSave">${t('Save')}</button>`);
+    const upd = () => { $('#ppBox').style.opacity = $('#ppOn').checked ? 1 : .45; };
+    $('#ppOn').onchange = upd; upd();
+    $$('#ppDays [data-d]').forEach(b => b.onclick = () => b.classList.toggle('on'));
+    $('#ppSave').onclick = () => busy($('#ppSave'), async () => {
+      await api('power/schedule', { on: $('#ppOn').checked, off: $('#ppOff').value, wake: r.canWake ? $('#ppWake').value : '', days: $$('#ppDays .on').map(b => +b.dataset.d) });
+      toast(t('Saved'));
+    });
+  },
+  // Wake-on-LAN: turn on other computers through the network
+  async wol() {
+    const box = $('#wolCard'); if (!box) return;
+    const r = await api('wol');
+    render(box, `<h3><i data-i="power"></i>${t('Wake other computers')}</h3>
+      <p class="muted" style="margin-top:0">${t('Turn on a computer in your network from here (Wake-on-LAN). It must be allowed in that computer\'s BIOS and network settings.')}</p>
+      ${r.devices.length ? r.devices.map(d => `<div class="list-item"><div class="ic"><i data-i="monitor"></i></div><div class="main"><b>${esc(d.name)}</b><small class="mono">${esc(d.mac)}</small></div>
+        <button class="btn sm primary" data-wake="${esc(d.mac)}"><i data-i="power"></i>${t('Turn on')}</button><button class="icon-btn" data-del="${esc(d.mac)}" title="${t('Delete')}"><i data-i="trash"></i></button></div>`).join('') : `<div class="muted small">${t('No computers yet.')}</div>`}
+      <button class="btn mt" id="wolAdd"><i data-i="plus"></i>${t('Add computer')}</button>`);
+    $$('[data-wake]', box).forEach(b => b.onclick = () => busy(b, async () => { await api('wol', { action: 'wake', mac: b.dataset.wake }); toast(t('Wake signal sent')); }));
+    $$('[data-del]', box).forEach(b => b.onclick = () => busy(b, async () => { await api('wol', { action: 'delete', mac: b.dataset.del }); this.wol(); }));
+    $('#wolAdd').onclick = () => {
+      const m = modal({ title: t('Add computer'), icon: 'monitor',
+        body: `${field(t('Name'), '<input type="text" id="wName" placeholder="Gaming pc">')}${field(t('MAC address'), '<input type="text" id="wMac" placeholder="aa:bb:cc:dd:ee:ff" autocapitalize="off">', t('On Windows: run ipconfig /all and look for Physical Address.'))}
+          ${r.seen.length ? `<p class="muted small" style="margin-bottom:6px">${t('Or pick one the NAS sees in the network:')}</p><div class="stack" style="gap:4px;max-height:220px;overflow:auto">${r.seen.map(s => `<button class="btn sm ghost" style="justify-content:flex-start" data-pick="${esc(s.mac)}" data-n="${esc(s.name || s.ip)}"><span class="mono">${esc(s.ip)}</span> <span class="dim">${esc(s.name || '')} ${esc(s.mac)}</span></button>`).join('')}</div>` : ''}`,
+        foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="wOk">${t('Add')}</button>` });
+      m.$$('[data-pick]').forEach(b => b.onclick = () => { m.$('#wMac').value = b.dataset.pick; if (!m.$('#wName').value) m.$('#wName').value = b.dataset.n.split('.')[0]; });
+      m.$('#wOk').onclick = () => busy(m.$('#wOk'), async () => { await api('wol', { action: 'add', name: m.$('#wName').value, mac: m.$('#wMac').value }); m.close(); this.wol(); });
+    };
   },
   down(msg) {
     App.authCard(`<h2>${msg}</h2><p class="sub">${t('This page reconnects by itself.')}</p><div class="spinner"></div>`);

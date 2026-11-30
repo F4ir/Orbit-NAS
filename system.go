@@ -344,6 +344,7 @@ func apiSystemSave(w http.ResponseWriter, r *http.Request) {
 		Theme       *string `json:"theme"`
 		SessionDays *int    `json:"sessionDays"`
 		ForceHTTPS  *bool   `json:"forceHttps"`
+		TourDone    *bool   `json:"tourDone"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -369,6 +370,9 @@ func apiSystemSave(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.Theme != nil && (*req.Theme == "dark" || *req.Theme == "light" || *req.Theme == "auto") {
 			s.Settings.Theme = *req.Theme
+		}
+		if req.TourDone != nil {
+			s.Settings.TourDone = *req.TourDone
 		}
 		if req.ForceHTTPS != nil {
 			s.Settings.ForceHTTPS = *req.ForceHTTPS

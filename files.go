@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
@@ -532,4 +533,43 @@ func apiFilesSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, nil)
+}
+
+// apiFilesSearch finds files and folders by name under the storage root (max 50, max 2 seconds).
+func apiFilesSearch(w http.ResponseWriter, r *http.Request) {
+	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	out := []map[string]any{}
+	if len([]rune(q)) < 2 {
+		ok(w, out)
+		return
+	}
+	stop := time.Now().Add(2 * time.Second)
+	errDone := fmt.Errorf("done")
+	filepath.WalkDir(filesRoot, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if len(out) >= 50 || time.Now().After(stop) {
+			return errDone
+		}
+		name := d.Name()
+		if p != filesRoot && strings.HasPrefix(name, ".") {
+			if d.IsDir() {
+				return filepath.SkipDir // .recycle, .zfs, hidden folders
+			}
+			return nil
+		}
+		if strings.Count(strings.TrimPrefix(p, filesRoot), "/") > 14 {
+			return filepath.SkipDir
+		}
+		if p != filesRoot && strings.Contains(strings.ToLower(name), q) {
+			e := map[string]any{"path": p, "name": name, "dir": d.IsDir()}
+			if info, err := d.Info(); err == nil && !d.IsDir() {
+				e["size"] = info.Size()
+			}
+			out = append(out, e)
+		}
+		return nil
+	})
+	ok(w, out)
 }

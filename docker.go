@@ -247,15 +247,18 @@ type App struct {
 	Dir        string      `json:"dir"`
 	AutoUpdate bool        `json:"autoUpdate"`
 	Update     bool        `json:"update"`
+	Undo       int64       `json:"undo,omitempty"`     // time of the update that can be undone
+	UndoData   bool        `json:"undoData,omitempty"` // the app data comes back too (ZFS)
 }
 
 type appMeta struct {
-	Template   string `json:"template"`
-	Title      string `json:"title"`
-	WebPort    int    `json:"webPort"`
-	WebPath    string `json:"webPath"`
-	Scheme     string `json:"scheme"`
-	AutoUpdate bool   `json:"autoUpdate"`
+	Template   string   `json:"template"`
+	Title      string   `json:"title"`
+	WebPort    int      `json:"webPort"`
+	WebPath    string   `json:"webPath"`
+	Scheme     string   `json:"scheme"`
+	AutoUpdate bool     `json:"autoUpdate"`
+	Undo       *appUndo `json:"undo,omitempty"` // to go back before the last update
 }
 
 func apiApps(w http.ResponseWriter, r *http.Request) {
@@ -277,6 +280,9 @@ func apiApps(w http.ResponseWriter, r *http.Request) {
 			if b, err := os.ReadFile(filepath.Join(dir, ".app.json")); err == nil {
 				json.Unmarshal(b, &m)
 				a.Template, a.WebPort, a.WebPath, a.AutoUpdate, a.Scheme = m.Template, m.WebPort, m.WebPath, m.AutoUpdate, m.Scheme
+				if m.Undo != nil {
+					a.Undo, a.UndoData = m.Undo.Time, m.Undo.Snapshot != ""
+				}
 				if m.Title != "" {
 					a.Title = m.Title
 				}
@@ -539,21 +545,14 @@ func apiAppAction(w http.ResponseWriter, r *http.Request) {
 		j = startJobFunc("Restart "+req.Name, func(j *Job) error { a := c("restart"); return j.execEnv(nil, dir, a[0], a[1:]...) })
 	case "update":
 		j = updateApp(req.Name)
-	case "update-old":
-		j = startJobFunc("Update "+req.Name, func(j *Job) error {
-			a := c("pull")
-			if err := j.execEnv(nil, dir, a[0], a[1:]...); err != nil {
-				return err
-			}
-			a = c("up", "-d", "--remove-orphans")
-			if err := j.execEnv(nil, dir, a[0], a[1:]...); err != nil {
-				return err
-			}
-			j.exec("docker", "image", "prune", "-f")
-			return nil
-		})
+	case "undo":
+		if j = undoApp(req.Name); j == nil {
+			fail(w, 400, "app not found")
+			return
+		}
 	case "remove":
 		j = startJobFunc("Remove "+req.Name, func(j *Job) error {
+			dropUndo(readAppMeta(req.Name).Undo)
 			a := c("down", "--remove-orphans")
 			if err := j.execEnv(nil, dir, a[0], a[1:]...); err != nil {
 				return err

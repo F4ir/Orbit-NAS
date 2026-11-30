@@ -265,6 +265,7 @@ func registerAPI(mux *http.ServeMux) {
 			"theme":      s.Settings.Theme,
 			"update":     currentUser(r) != "" && updateAvailable(),
 			"appUpdates": appUpdateCount(),
+			"tourDone":   s.Settings.TourDone,
 			"features":   features(),
 		})
 	})
@@ -360,11 +361,17 @@ func registerAPI(mux *http.ServeMux) {
 	auth("POST /api/files/move", apiFilesMove)
 	auth("POST /api/files/delete", apiFilesDelete)
 	auth("POST /api/files/save", apiFilesSave)
+	auth("GET /api/files/thumb", apiFilesThumb)
+	auth("GET /api/files/search", apiFilesSearch)
 	auth("GET /api/account/2fa", apiTwoFAStatus)
 	auth("POST /api/account/2fa/start", apiTwoFAStart)
 	auth("POST /api/account/2fa/enable", apiTwoFAEnable)
 	auth("POST /api/account/2fa/disable", apiTwoFADisable)
 	auth("GET /api/recycle", apiRecycle)
+	auth("GET /api/power/schedule", apiPowerPlan)
+	auth("POST /api/power/schedule", apiPowerPlan)
+	auth("GET /api/wol", apiWol)
+	auth("POST /api/wol", apiWol)
 	auth("POST /api/recycle/restore", apiRecycleRestore)
 	auth("POST /api/recycle/delete", apiRecycleDelete)
 	auth("POST /api/recycle/settings", apiRecycleSettings)
