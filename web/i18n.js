@@ -712,3 +712,5 @@ Object.assign(I18N.nl, {
 "Measure space": "Ruimte meten"
 });
 Object.assign(I18N.nl, {"Containers": "Containers", "Shared folders": "Gedeelde mappen", "Space used": "Ruimtegebruik"});
+Object.assign(I18N.nl, {"Choose a folder...": "Kies een map...", "Downloading the app, this can take a few minutes.": "De app wordt gedownload, dit kan een paar minuten duren.", "Installing...": "Bezig met installeren...", "Select the text and copy it yourself": "Selecteer de tekst en kopieer hem zelf", "Where": "Waar"});
+Object.assign(I18N.nl, {"Single disks": "Losse schijven", "{x} file has one or more copies. Tick the copies you do not need. One copy always stays.": "{x} bestand heeft een of meer kopieën. Vink de kopieën aan die je niet nodig hebt. Eén kopie blijft altijd staan."});

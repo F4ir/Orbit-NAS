@@ -507,3 +507,7 @@ body:has(#drawer:not([hidden])) .upload-card { right: 472px; }
   #subtabs a.on { background: var(--acc-bg); border-color: var(--acc); }
   #pageActions { order: 3; }
 }
+
+/* grid parts may shrink (long rows inside them scroll or wrap instead of pushing the page wider) */
+.grid > * { min-width: 0; }
+#ppDays { flex-wrap: wrap; overflow: visible; margin-bottom: 8px; }

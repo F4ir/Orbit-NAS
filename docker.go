@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -228,6 +229,11 @@ func appsPath() (string, error) {
 		p = np
 	}
 	if _, err := os.Stat(p); err != nil {
+		// the folder was removed (for example in Files) but its storage is still there: make it again
+		if exists(filepath.Dir(p)) && onDataDisk(filepath.Dir(p)) && os.MkdirAll(p, 0775) == nil {
+			giveToShares(p, true)
+			return p, nil
+		}
 		return "", fmt.Errorf("apps folder %s is not available", p)
 	}
 	return p, nil
@@ -309,7 +315,10 @@ func apiApps(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			_, busy := installing.Load(a.Name)
 			switch {
+			case busy:
+				a.State = "installing" // still downloading, not stopped
 			case total == 0 || run == 0:
 				a.State = "stopped"
 			case run < total:
@@ -374,6 +383,14 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "an app with this name exists")
 		return
 	}
+	// from now on the app shows "Installing", also while its files are written and checked
+	installing.Store(req.Name, true)
+	started := false
+	defer func() {
+		if !started {
+			installing.Delete(req.Name)
+		}
+	}()
 	meta := appMeta{Template: req.Template, Title: req.Name, WebPort: req.WebPort}
 	var compose string
 	if req.Template == "custom" || req.Template == "" {
@@ -496,7 +513,9 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	mb, _ := json.MarshalIndent(meta, "", "  ")
 	os.WriteFile(filepath.Join(dir, ".app.json"), mb, 0644)
+	started = true
 	j := startJobFunc("Install "+meta.Title, func(j *Job) error {
+		defer installing.Delete(req.Name)
 		args := append(cc[1:], "-p", req.Name, "-f", filepath.Join(dir, "compose.yml"), "up", "-d", "--remove-orphans")
 		return j.execEnv(nil, dir, cc[0], args...)
 	})
@@ -765,3 +784,6 @@ func portsInUse(compose string) string {
 	}
 	return ""
 }
+
+// apps that are being installed right now (their images may take minutes to download)
+var installing sync.Map

@@ -567,10 +567,18 @@ func apiPoolAction(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unknown action")
 		return
 	}
+	mnt := ""
+	if req.Action == "export" || req.Action == "destroy" {
+		mnt, _ = run(10*time.Second, "zfs", "get", "-H", "-o", "value", "mountpoint", req.Pool)
+	}
 	o, err := run(5*time.Minute, "zpool", args...)
 	if err != nil {
 		fail(w, 400, o)
 		return
+	}
+	// the empty mount folder stays behind on the system disk: remove it (only when empty)
+	if strings.HasPrefix(mnt, "/mnt/") {
+		os.Remove(mnt)
 	}
 	ok(w, nil)
 }

@@ -63,7 +63,15 @@ func newerVersion(a, b string) bool {
 
 func checkRelease() (*Release, error) {
 	c := &http.Client{Timeout: 20 * time.Second}
-	resp, err := c.Get(updateURL())
+	// right after a new release GitHub sometimes still serves the old file from its cache
+	u := updateURL()
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	req, _ := http.NewRequest("GET", u+sep+"t="+strconv.FormatInt(time.Now().Unix(), 10), nil)
+	req.Header.Set("Cache-Control", "no-cache")
+	resp, err := c.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("no connection to the update server")
 	}

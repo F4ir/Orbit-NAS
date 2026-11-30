@@ -56,8 +56,21 @@ func TestCleanUp(t *testing.T) {
 		} `json:"items"`
 	}
 	json.Unmarshal(b, &sp)
-	if c != 200 || len(sp.Items) != 4 || sp.Items[0].Name != "films" || sp.Items[0].Size != 9<<20 || sp.Total != 18<<20+2 {
+	if c != 200 || len(sp.Items) != 4 || sp.Items[0].Name != "films" || sp.Items[0].Size < 9<<20 || sp.Total < 18<<20 || sp.Total > 18<<20+64<<10 {
 		t.Fatalf("space %d %s", c, b)
+	}
+	// a sparse file (like a new VM disk) counts what it really uses, not its full size
+	f, _ := os.Create(filepath.Join(pool, "vm.qcow2"))
+	f.Truncate(1 << 30)
+	f.Close()
+	call(t, apiSpaceScan, "POST", "/", map[string]string{})
+	waitAll(t)
+	_, b = call(t, apiSpace, "GET", "/api/space?path="+pool, nil)
+	json.Unmarshal(b, &sp)
+	for _, it := range sp.Items {
+		if it.Name == "vm.qcow2" && it.Size > 1<<20 {
+			t.Errorf("empty VM disk counted as %d bytes", it.Size)
+		}
 	}
 	if c, _ := call(t, apiSpace, "GET", "/api/space?path=/etc", nil); c == 200 {
 		t.Error("outside path accepted")

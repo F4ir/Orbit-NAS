@@ -648,3 +648,5 @@ Object.assign(I18N.es, {
 "Measure space": "Medir espacio"
 });
 Object.assign(I18N.es, {"Containers": "Contenedores", "Shared folders": "Carpetas compartidas", "Space used": "Espacio usado"});
+Object.assign(I18N.es, {"Choose a folder...": "Elegir una carpeta...", "Downloading the app, this can take a few minutes.": "Descargando la app, puede tardar unos minutos.", "Installing...": "Instalando...", "Select the text and copy it yourself": "Selecciona el texto y cópialo tú", "Where": "Dónde"});
+Object.assign(I18N.es, {"Single disks": "Discos sueltos", "{x} file has one or more copies. Tick the copies you do not need. One copy always stays.": "{x} archivo tiene una o más copias. Marca las copias que no necesitas. Siempre queda una copia."});

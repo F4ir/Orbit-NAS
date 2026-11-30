@@ -102,12 +102,18 @@ func currentUser(r *http.Request) string {
 		return ""
 	}
 	sessMu.Lock()
-	defer sessMu.Unlock()
 	s, ok := sessions[c.Value]
+	sessMu.Unlock()
 	if !ok || s.Expires < time.Now().Unix() {
 		return ""
 	}
-	return s.User
+	// the account must still exist (after "nasos reset-admin" old logins stop working)
+	for _, a := range readState().Admins {
+		if a.User == s.User {
+			return s.User
+		}
+	}
+	return ""
 }
 
 func newSession(w http.ResponseWriter, r *http.Request, user string) {

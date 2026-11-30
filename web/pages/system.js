@@ -92,6 +92,7 @@ Pages.system.machine = async function () {
 Pages.system.show2fa = async function () {
   const box = $('#sy2fa'); if (!box) return;
   let st; try { st = await api('account/2fa'); } catch (e) { return; }
+  if (!box.isConnected) return;
   render(box, st.on
     ? `<button class="btn" id="tfOff"><i data-i="shield"></i>${t('Two-step login')}: ${t('On')}</button>${st.recoveryLeft < 3 ? `<span class="warn-t small">${tf('{x} recovery codes left', st.recoveryLeft)}</span>` : ''}`
     : `<button class="btn" id="tfOn"><i data-i="shield"></i>${t('Turn on two-step login')}</button>`);
@@ -252,6 +253,7 @@ Pages.power = {
   async plan() {
     const box = $('#ppCard'); if (!box) return;
     const r = await api('power/schedule');
+    if (!box.isConnected) return; // you went to another page meanwhile
     const p = r.plan, days = [1, 2, 3, 4, 5, 6, 0];
     const names = { 0: t('Sun'), 1: t('Mon'), 2: t('Tue'), 3: t('Wed'), 4: t('Thu'), 5: t('Fri'), 6: t('Sat') };
     if (r.mode === 'container') { render(box, `<h3><i data-i="clock"></i>${t('Schedule')}</h3><p class="muted" style="margin:0">${t('This NAS runs in a container. Turning it on and off is done by the host (for example Proxmox).')}</p>`); return; }
@@ -276,6 +278,7 @@ Pages.power = {
   async wol() {
     const box = $('#wolCard'); if (!box) return;
     const r = await api('wol');
+    if (!box.isConnected) return;
     render(box, `<h3><i data-i="power"></i>${t('Wake other computers')}</h3>
       <p class="muted" style="margin-top:0">${t('Turn on a computer in your network from here (Wake-on-LAN). It must be allowed in that computer\'s BIOS and network settings.')}</p>
       ${r.devices.length ? r.devices.map(d => `<div class="list-item"><div class="ic"><i data-i="monitor"></i></div><div class="main"><b>${esc(d.name)}</b><small class="mono">${esc(d.mac)}</small></div>

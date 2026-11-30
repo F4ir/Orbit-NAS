@@ -10,8 +10,21 @@ Pages.cleanup = {
   },
 
   // the scan runs as a task; afterwards the page reloads by itself
-  async scan(what) {
-    if (await runJob(api(what + '/scan', {}), t('Done'))) App.reload();
+  // ask where to look first: all storage or one folder
+  scan(what) {
+    const m = modal({ title: what === 'dups' ? t('Find double files') : t('Measure space'), icon: what === 'dups' ? 'copy' : 'pool',
+      body: `${field(t('Where'), `<select id="clWhere"><option value="">${t('All storage')}</option><option value="pick">${t('Choose a folder...')}</option></select>`)}
+        <div id="clPickBox" hidden>${field(t('Folder'), `<div class="input-row"><input type="text" id="clPath" placeholder="/mnt/..."><button class="btn" id="clPick"><i data-i="folder"></i></button></div>`)}</div>`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="clStart"><i data-i="search"></i>${t('Start')}</button>` });
+    m.$('#clWhere').onchange = () => { m.$('#clPickBox').hidden = m.$('#clWhere').value !== 'pick'; if (!m.$('#clPickBox').hidden) pickFolder(m.$('#clPath').value || '/mnt', p => m.$('#clPath').value = p); };
+    m.$('#clPick').onclick = () => pickFolder(m.$('#clPath').value || '/mnt', p => m.$('#clPath').value = p);
+    m.$('#clStart').onclick = async () => {
+      const path = m.$('#clWhere').value === 'pick' ? m.$('#clPath').value.trim() : '';
+      if (m.$('#clWhere').value === 'pick' && !path) { toast(t('Choose a folder'), 'bad'); return; }
+      m.close();
+      this.at = '';
+      if (await runJob(api(what + '/scan', { path }), t('Done'))) App.reload();
+    };
   },
 
   async space() {
@@ -25,7 +38,7 @@ Pages.cleanup = {
       return;
     }
     const parts = r.path.slice(r.root.length).split('/').filter(Boolean);
-    const crumbs = [`<a data-to="">${t('All storage')}</a>`].concat(parts.map((x, i) => `<a data-to="${esc(r.root + '/' + parts.slice(0, i + 1).join('/'))}">${esc(x)}</a>`)).join('<span class="dim"> / </span>');
+    const crumbs = [`<a data-to="">${r.root === '/mnt' ? t('All storage') : esc(r.root.replace(/^\/mnt\//, ''))}</a>`].concat(parts.map((x, i) => `<a data-to="${esc(r.root + '/' + parts.slice(0, i + 1).join('/'))}">${esc(x)}</a>`)).join('<span class="dim"> / </span>');
     const max = r.items.length ? r.items[0].size : 1;
     render(box, `<div class="row wrap files-top"><div class="crumbs" style="margin:0;font-size:14px">${crumbs}</div><span class="spacer"></span><span class="dim small">${fmtBytes(r.total)} · ${t('measured')} ${ago(r.time)}</span></div>
       <div class="card" style="padding:6px 8px">${r.items.length ? r.items.map(x => `<div class="file-row space-row" ${x.dir ? `data-dir="${esc(x.name)}"` : ''}>
@@ -56,7 +69,7 @@ Pages.cleanup = {
     }
     const sel = new Set();
     const short = p => p.replace(/^\/mnt\//, '');
-    render(box, `<div class="alert info"><i data-i="info"></i><div class="grow"><b>${tf('{x} can be freed', fmtBytes(r.wasted))}</b><div class="small">${tf('{x} files have one or more copies. Tick the copies you do not need. One copy always stays.', r.total)}</div></div>
+    render(box, `<div class="alert info"><i data-i="info"></i><div class="grow"><b>${tf('{x} can be freed', fmtBytes(r.wasted))}</b><div class="small">${tf(r.total === 1 ? '{x} file has one or more copies. Tick the copies you do not need. One copy always stays.' : '{x} files have one or more copies. Tick the copies you do not need. One copy always stays.', r.total)}</div></div>
         <button class="btn sm" id="dpAuto">${t('Tick all copies, keep the oldest')}</button></div>
       <div class="card files-bar" id="dpBar" hidden><b id="dpCount"></b><span class="spacer"></span><button class="btn sm danger" id="dpDel"><i data-i="trash"></i>${t('Delete ticked copies')}</button></div>
       <div class="stack">${r.groups.map(g => `<div class="card dup-group">

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -120,9 +121,10 @@ func apiSpaceScan(w http.ResponseWriter, r *http.Request) {
 			if n%20000 == 0 {
 				j.line(fmt.Sprintf("%d files", n))
 			}
+			used := diskUsed(info)
 			// add the size to every folder above it, up to the root
 			for dir := filepath.Dir(p); ; dir = filepath.Dir(dir) {
-				sizes[dir] += info.Size()
+				sizes[dir] += used
 				counts[dir]++
 				if dir == root || len(dir) <= len(root) {
 					break
@@ -177,7 +179,7 @@ func apiSpace(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
-			items = append(items, item{Name: e.Name(), Size: info.Size(), Files: 1})
+			items = append(items, item{Name: e.Name(), Size: diskUsed(info), Files: 1})
 		}
 	}
 	spaceMu.Unlock()
@@ -390,4 +392,12 @@ func apiDupDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	dupRes = keep
 	ok(w, map[string]any{"deleted": n, "freed": freed})
+}
+
+// diskUsed is the space a file really takes on the disk (a new VM disk of 64 GB may use almost nothing)
+func diskUsed(info fs.FileInfo) int64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return st.Blocks * 512
+	}
+	return info.Size()
 }

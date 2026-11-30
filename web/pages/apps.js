@@ -42,14 +42,15 @@ Pages.apps = {
       if (!apps.length) render(body, emptyState('box', t('No apps yet'), t('Install apps like Jellyfin, Immich or Home Assistant with one click from the app store.'), `<a class="btn primary" href="#store"><i data-i="store"></i>${t('Open app store')}</a>`));
       else {
         render(body, `<div class="apps-grid">${apps.map((a, i) => {
-          const st = a.state === 'running' ? `<span class="pill good"><span class="dot good"></span>${t('Running')}</span>` : a.state === 'partial' ? `<span class="pill warn"><span class="dot warn"></span>${t('Partly running')}</span>` : `<span class="pill"><span class="dot"></span>${t('Stopped')}</span>`;
+          const st = a.state === 'installing' ? `<span class="pill acc"><span class="spinner sm"></span>${t('Installing...')}</span>` : a.state === 'running' ? `<span class="pill good"><span class="dot good"></span>${t('Running')}</span>` : a.state === 'partial' ? `<span class="pill warn"><span class="dot warn"></span>${t('Partly running')}</span>` : `<span class="pill"><span class="dot"></span>${t('Stopped')}</span>`;
           const url = appUrl(a);
           return `<div class="app-card"><div class="app-top">${appIcon(a)}<div style="min-width:0;flex:1"><b>${esc(a.title)}</b><small>${a.containers ? a.containers.length : 0} ${t('containers')}${a.webPort ? ' · ' + t('port') + ' ' + a.webPort : ''}${a.autoUpdate ? ' · ' + t('auto update') : ''}</small></div>${a.update ? `<span class="pill acc">${t('Update')}</span>` : st}</div>
             <div class="app-actions">
+              ${a.state === 'installing' ? `<span class="muted small">${t('Downloading the app, this can take a few minutes.')}</span>` : `
               ${url && a.state !== 'stopped' ? `<a class="btn sm primary" href="${esc(url)}" target="_blank" rel="noopener"><i data-i="external"></i>${t('Open')}</a>` : ''}
               ${a.state === 'stopped' ? `<button class="btn sm" data-a="start" data-n="${i}"><i data-i="play"></i>${t('Start')}</button>` : `<button class="btn sm" data-a="stop" data-n="${i}"><i data-i="stop"></i>${t('Stop')}</button>`}
               <button class="btn sm" data-a="restart" data-n="${i}" ${a.state === 'stopped' ? 'disabled' : ''}><i data-i="restart"></i></button>
-              ${a.update ? `<button class="btn sm" data-a="update" data-n="${i}"><i data-i="download"></i>${t('Update')}</button>` : ''}
+              ${a.update ? `<button class="btn sm" data-a="update" data-n="${i}"><i data-i="download"></i>${t('Update')}</button>` : ''}`}
               <span class="spacer"></span><button class="icon-btn" data-m="${i}"><i data-i="more"></i></button>
             </div></div>`;
         }).join('')}</div>`);

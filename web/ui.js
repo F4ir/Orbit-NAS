@@ -84,7 +84,8 @@ function modal({ title, body, foot, size, onClose, icon: ic }) {
     ${foot !== false ? `<div class="modal-foot">${foot || ''}</div>` : ''}
   </div>`;
   const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
-  const onKey = e => { if (e.key === 'Escape') close(); };
+  // Esc closes only the window on top, not every window under it
+  const onKey = e => { if (e.key === 'Escape' && $('#modalRoot').lastElementChild === bg) { e.stopImmediatePropagation(); close(); } };
   document.addEventListener('keydown', onKey);
   bg.addEventListener('mousedown', e => { if (e.target === bg) bg.dataset.down = 1; });
   bg.addEventListener('mouseup', e => { if (e.target === bg && bg.dataset.down) close(); delete bg.dataset.down; });
@@ -135,10 +136,17 @@ function healthPill(h) {
   return `<span class="pill ${k}"><span class="dot ${k}"></span>${t(h === 'ONLINE' ? 'Healthy' : h === 'DEGRADED' ? 'Degraded' : h)}</span>`;
 }
 
+// copy to the clipboard; the old way works on http, the new way needs https and permission
 function copyText(txt) {
-  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt);
-  else { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-  toast(t('Copied'));
+  const old = () => {
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    let done = false; try { done = document.execCommand('copy'); } catch (e) { }
+    ta.remove();
+    toast(done ? t('Copied') : t('Select the text and copy it yourself'), done ? '' : 'bad');
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast(t('Copied')), old);
+  else old();
 }
 document.addEventListener('click', e => { const c = e.target.closest('.copy'); if (c) copyText(c.dataset.copy || c.textContent.trim()); });
 
@@ -217,7 +225,7 @@ const Jobs = {
     if (show) { this.open[job.id] = true; this.show(); }
     return new Promise(res => { this.waiters[job.id] = res; this.poll(); });
   },
-  show() { $('#drawer').hidden = false; this.render(); },
+  show() { clearTimeout(this.hideTimer); $('#drawer').hidden = false; this.render(); },
   render() {
     const el = $('#jobList');
     if (!this.list.length) { el.innerHTML = `<div class="empty small"><b>${t('No tasks yet')}</b><p>${t('Installs, updates and other long jobs show up here.')}</p></div>`; return; }
@@ -236,7 +244,13 @@ async function runJob(promise, okMsg) {
   const job = await promise;
   if (!job || !job.id) return true;
   const res = await Jobs.watch(job);
-  if (res.status === 'done') { if (okMsg) toast(okMsg); return true; }
+  if (res.status === 'done') {
+    if (okMsg) toast(okMsg);
+    // the Tasks panel closes by itself after a good result, unless another task still runs
+    clearTimeout(Jobs.hideTimer);
+    Jobs.hideTimer = setTimeout(() => { if (!Jobs.list.some(j => j.status === 'running')) $('#drawer').hidden = true; }, 2500);
+    return true;
+  }
   toast(t('Task failed') + ': ' + tJob(res.title), 'bad');
   return false;
 }

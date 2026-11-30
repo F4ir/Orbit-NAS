@@ -111,3 +111,25 @@ func TestTwoFALogin(t *testing.T) {
 }
 
 var http_cookie_nas = http.Cookie{Name: "nas_session", Value: "tok"}
+
+func TestSessionNeedsAccount(t *testing.T) {
+	oldData := dataDir
+	dataDir = t.TempDir()
+	defer func() { dataDir = oldData }()
+	loadState()
+	withState(func(s *State) error { s.Admins = []Admin{{User: "admin"}}; return nil })
+	sessMu.Lock()
+	sessions["live"] = session{User: "admin", Expires: time.Now().Add(time.Hour).Unix()}
+	sessions["gone"] = session{User: "removed", Expires: time.Now().Add(time.Hour).Unix()}
+	sessMu.Unlock()
+	r := httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(&http.Cookie{Name: "nas_session", Value: "live"})
+	if currentUser(r) != "admin" {
+		t.Error("good session refused")
+	}
+	r = httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(&http.Cookie{Name: "nas_session", Value: "gone"})
+	if currentUser(r) != "" {
+		t.Error("session of a removed account still works")
+	}
+}

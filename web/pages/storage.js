@@ -74,6 +74,7 @@ Pages.storage = {
     $('#aImport').onclick = () => this.importPool();
     let pools, disks;
     try { [pools, disks] = await Promise.all([api('pools'), api('disks')]); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
+    try { this.vols = (await api('volumes')).volumes || []; } catch (e) { this.vols = []; }
     this.pools = pools.pools; this.disks = disks; this.zfs = pools.zfs;
     const free = disks.filter(d => d.usage === 'free').length;
     this.tab = App.page === 'disks' ? 'disks' : 'pools'; // Pools and Disks are tabs of Storage
@@ -91,6 +92,7 @@ Pages.storage = {
   },
 
   renderPools(el, free) {
+    if (!this.pools.length && this.singles().length) { render(el, `<div class="stack">${this.singlesHTML()}</div>`); this.singlesWire(el); return; }
     if (!this.pools.length) {
       render(el, emptyState('pool', t('No pools yet'), free ? t('A pool combines your disks into one big, safe storage space. You have {n} unused disks.').replace('{n}', free) : t('Connect disks to your NAS to create a pool.'),
         free ? `<button class="btn primary" id="eCreate"><i data-i="plus"></i>${t('Create pool')}</button>` : ''));
@@ -119,7 +121,8 @@ Pages.storage = {
         ${scan ? `<div class="muted small mt row">${scrubbing ? '<span class="spinner sm"></span>' : '<i data-i="shield"></i>'}<span>${esc(tScan(scan))}</span>${scrubbing && !resilver ? `<button class="btn sm ghost" data-stop="${i}">${t('Stop')}</button>` : ''}</div>` : ''}
         <div class="vtree">${this.tree(p, i)}</div>
       </div>`;
-    }).join('')}</div>`);
+    }).join('')}${this.singlesHTML()}</div>`);
+    this.singlesWire(el);
     $$('[data-scrub]', el).forEach(b => b.onclick = () => busy(b, async () => { await api('pools/action', { pool: this.pools[b.dataset.scrub].name, action: 'scrub' }); toast(t('Data check started')); App.reload(); }));
     $$('[data-stop]', el).forEach(b => b.onclick = () => busy(b, async () => { await api('pools/action', { pool: this.pools[b.dataset.stop].name, action: 'scrub-stop' }); App.reload(); }));
     $$('[data-add]', el).forEach(b => b.onclick = () => this.addDisks(this.pools[b.dataset.add]));
@@ -357,6 +360,20 @@ Pages.storage = {
     $$('[data-dm]', el).forEach(b => b.onclick = () => this.diskMenu(b, this.disks[b.dataset.dm]));
     $('#dRef').onclick = () => busy($('#dRef'), async () => { this.disks = await api('disks?refresh=1'); this.renderDisks(el); });
   },
+
+  // disks used on their own (ext4, XFS, Btrfs), shown under the pools so you find all storage in one place
+  singles() { return (this.disks || []).filter(d => d.usage === 'mounted' && (d.mount || '').startsWith('/mnt/')); },
+  singlesHTML() {
+    const list = this.singles();
+    if (!list.length) return '';
+    return `<div class="card"><h3><i data-i="disk"></i>${t('Single disks')}</h3>${list.map(d => {
+      const v = (this.vols || []).find(x => x.path === d.mount) || {};
+      return `<div class="list-item"><div class="ic"><i data-i="disk"></i></div><div class="main"><b>${esc(d.mount.replace('/mnt/', ''))}</b>
+        <small>${esc(d.name)} · ${esc((d.fs || '').toUpperCase())} · ${esc(d.model || '')}${v.size ? ' · ' + fmtBytes(v.used) + ' ' + t('of') + ' ' + fmtBytes(v.size) : ''}</small>${v.size ? `<div style="margin-top:6px">${usageBar(v.used, v.size)}</div>` : ''}</div>
+        <a class="btn sm" href="#files/${encodeURIComponent(d.mount)}"><i data-i="folder"></i>${t('Files')}</a><button class="icon-btn" data-sm="${esc(d.name)}"><i data-i="more"></i></button></div>`;
+    }).join('')}</div>`;
+  },
+  singlesWire(el) { $$('[data-sm]', el).forEach(b => b.onclick = () => this.diskMenu(b, this.disks.find(d => d.name === b.dataset.sm))); },
 
   diskMenu(btn, d) {
     const free = d.usage === 'free';

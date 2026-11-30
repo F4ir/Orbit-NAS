@@ -248,7 +248,8 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 	disk := filepath.Join(dir, "disk0.qcow2")
 	args := []string{"--connect", "qemu:///system", "--name", req.Name, "--memory", strconv.Itoa(req.MemGB * 1024),
 		"--vcpus", strconv.Itoa(req.CPUs), "--cpu", "host-passthrough",
-		"--disk", fmt.Sprintf("path=%s,size=%d,format=qcow2,bus=%s", disk, req.DiskGB, bus),
+		// the page says GB (1000-based, like disks are sold); virt-install wants GiB
+		"--disk", fmt.Sprintf("path=%s,size=%.2f,format=qcow2,bus=%s", disk, float64(req.DiskGB)*1e9/(1<<30), bus),
 		"--network", netArg, "--graphics", "vnc,listen=127.0.0.1", "--noautoconsole", "--wait", "0"}
 	switch req.OS {
 	case "windows11":
@@ -354,12 +355,16 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 			o, err = virsh("change-media", req.Name, target, iso, "--insert", "--config", "--force")
 		}
 	case "delete":
+		dir, _ := vmDir(req.Name)
 		virsh("destroy", req.Name)
 		a := []string{"undefine", req.Name, "--nvram", "--tpm"}
 		if req.DeleteDisks {
 			a = append(a, "--remove-all-storage")
 		}
 		o, err = virsh(a...)
+		if err == nil && req.DeleteDisks && dir != "" && filepath.Base(dir) == req.Name {
+			removeVMDir(dir)
+		}
 	default:
 		fail(w, 400, "unknown action")
 		return
@@ -394,4 +399,21 @@ func apiVMConsole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wsProxy(ws, fmt.Sprintf("127.0.0.1:%d", port))
+}
+
+// removeVMDir removes the folder of a deleted VM (its own dataset with the VM
+// snapshots, or a plain folder), but only when nothing else is left in it.
+func removeVMDir(dir string) {
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if e.Name() != "vm.xml" && e.Name() != ".zfs" {
+			return // something else is still in there: leave it
+		}
+	}
+	if ds := datasetForDir(dir); ds != "" && strings.Count(ds, "/") >= 1 {
+		run(time.Minute, "zfs", "destroy", "-r", ds)
+		return
+	}
+	os.Remove(filepath.Join(dir, "vm.xml"))
+	os.Remove(dir)
 }

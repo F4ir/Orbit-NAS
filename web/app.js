@@ -165,11 +165,25 @@ const App = {
     $('#main').scrollTop = 0;
     this.safeShow(page);
   },
+  // every page gets its own fresh box: when you click on before a slow page is done,
+  // that page finishes in a box that is no longer shown, instead of over the new page
   async safeShow(page) {
-    try { await Pages[page].show($('#page')); }
+    const holder = $('#page');
+    const old = [...holder.children];
+    const box = document.createElement('div');
+    box.className = 'page-box';
+    // the old content (or the spinner) stays until the new page draws, so nothing flickers;
+    // the new box goes first, so lookups by id find the new page and not the old one
+    if (old.length) {
+      box.hidden = true;
+      const mo = new MutationObserver(() => { mo.disconnect(); old.forEach(o => o.remove()); box.hidden = false; });
+      mo.observe(box, { childList: true });
+    }
+    holder.prepend(box);
+    try { await Pages[page].show(box); }
     catch (e) {
-      if (this.page !== page) return;
-      render($('#page'), emptyState('alert', t('This page could not be loaded'), esc(tErr(e.message || String(e))), `<button class="btn" id="pgRetry"><i data-i="refresh"></i>${t('Try again')}</button>`));
+      if (this.page !== page || !box.isConnected) return;
+      render(box, emptyState('alert', t('This page could not be loaded'), esc(tErr(e.message || String(e))), `<button class="btn" id="pgRetry"><i data-i="refresh"></i>${t('Try again')}</button>`));
       $('#pgRetry').onclick = () => this.safeShow(page);
     }
   },
