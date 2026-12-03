@@ -13,6 +13,8 @@ if [ -n "$U" ] && [ -n "$S" ] && curl -fsSL -o /root/nasos.new "$U" && echo "$S 
 fi
 echo "installing $($BIN version 2>/dev/null)" > "$LOG"
 rm -f /var/lib/orbit-install-failed
+# finish what a power cut may have stopped halfway
+DEBIAN_FRONTEND=noninteractive dpkg --configure -a >> "$LOG" 2>&1
 if bash /opt/orbit-setup/install.sh "$BIN" >> "$LOG" 2>&1; then
   touch /var/lib/orbit-installed
   systemctl disable orbit-firstboot.service

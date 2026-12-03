@@ -73,6 +73,9 @@ func adminSMBOn(name, pw string) error {
 	if err := setSMBPassword(name, pw); err != nil {
 		return err
 	}
+	if how == a.SMB {
+		return nil // only a new password, the shares stay the same
+	}
 	withState(func(s *State) error {
 		for i := range s.Admins {
 			if s.Admins[i].User == name {

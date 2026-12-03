@@ -72,6 +72,7 @@ type Settings struct {
 	ShareOnline bool           `json:"shareOnline"` // share links work from the internet
 	ShareToken  string         `json:"shareToken"`  // own Cloudflare tunnel (empty = quick tunnel)
 	ShareHost   string         `json:"shareHost"`
+	LinuxSync   string         `json:"linuxSync,omitempty"` // on, off, empty = as the installer chose
 }
 
 type State struct {

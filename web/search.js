@@ -1,7 +1,7 @@
 // Search everything: pages, settings, apps, the app store, shares and files. Open with Ctrl+K or the search button.
 
 const SEARCH_WORDS = [
-  ['system', ['password', 'two-step', '2fa', 'language', 'theme', 'dark', 'light', 'colour', 'color', 'time zone', 'ntp', 'ssh', 'https', 'name of the nas', 'hostname', 'login']],
+  ['system', ['password', 'two-step', '2fa', 'language', 'theme', 'dark', 'light', 'colour', 'color', 'time zone', 'ntp', 'ssh', 'linux', 'root', 'terminal', 'screen', 'https', 'name of the nas', 'hostname', 'login']],
   ['power', ['update', 'restart', 'reboot', 'shut down', 'power', 'version', 'schedule', 'wake']],
   ['network', ['ip', 'address', 'dhcp', 'dns', 'gateway', 'fixed address', 'mtu']],
   ['logs', ['service', 'log', 'docker', 'samba', 'smb', 'nfs']],

@@ -95,6 +95,7 @@ Pages.overview = {
     const nShares = (Array.isArray(shares) ? shares : shares.shares || []).length;
     const storage = FEAT.disks ? o.pools.length > 0 || (o.mounts || []).length > 0 : (o.volumes || []).some(v => !v.root);
     const steps = [
+      { done: !App.hello.defaultPw, icon: 'key', title: t('Choose your password'), text: App.hello.linuxSync ? t('One password for everything: this page, network drives and Linux (SSH). They always stay the same.') : t('For this page and for network drives.'), go: 'system', btn: t('Change password') },
       { done: storage, icon: 'pool', title: FEAT.disks ? t('Make storage') : t('Add storage'), text: FEAT.disks ? t('Choose your disks and how they protect each other. This is where your files live.') : t('Give this container a folder or disk from the host.'), go: 'storage', btn: FEAT.disks ? t('Create pool') : t('How to add storage') },
       { done: users.length > 0, icon: 'users', title: t('Add people'), text: t('Make a user for everyone who may open the files, for example yourself and your family.'), go: 'users', btn: t('Add user') },
       { done: nShares > 0, icon: 'share', title: t('Share a folder'), text: t('A shared folder shows up on your Windows, Mac or Linux computer, like a USB stick in the network.'), go: 'shares', btn: t('New share') },

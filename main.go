@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"embed"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -16,7 +18,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.8.0"
+	Version = "0.8.1"
 	dataDir = "/var/lib/nasos"
 )
 
@@ -25,6 +27,8 @@ const usage = `NAS web interface
   nasos                 start the web interface (as a service)
   nasos reset-admin     forgot your password? removes the admin account,
                         the next visit to the web page asks for a new one
+  nasos set-password    a new password for the admin (and Linux, when they are the same)
+  nasos screen on|off   on: no login on the screen of the NAS itself
   nasos version         show the version
   nasos rollback        go back to the version before the last update
 `
@@ -55,6 +59,26 @@ func main() {
 		exec.Command("systemctl", "try-restart", "nasos").Run()
 		fmt.Println("Admin account removed. Open the web page to create a new one.")
 		fmt.Println("Your pools, shares, users and apps are not touched.")
+		return
+	case "set-password": // reads the new password from stdin, for the screen of the NAS
+		loadState()
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		msg, err := setPasswordCLI(strings.TrimRight(line, "\r\n"))
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		exec.Command("systemctl", "try-restart", "nasos").Run()
+		fmt.Println(msg)
+		return
+	case "screen":
+		if a := flag.Arg(1); a != "on" && a != "off" {
+			flag.Usage()
+			os.Exit(2)
+		}
+		if err := setNoLogin(flag.Arg(1) == "on"); err != nil {
+			log.Fatal(err)
+		}
 		return
 	case "rollback":
 		if err := rollback(); err != nil {

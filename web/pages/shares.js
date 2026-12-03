@@ -86,19 +86,19 @@ Pages.shares = {
   },
 
   async rights(x) {
-    if (!(await confirmBox({ title: t('Fix rights'), text: t('Orbit makes sure that the people you chose can really read and change everything in {name}. Files stay as they are. App data and private files are left alone.').replace('{name}', '<b>' + esc(x.name) + '</b>'), ok: t('Fix rights') }))) return;
+    if (!(await confirmBox({ title: t('Fix rights'), text: t('Orbit makes sure that the people you chose can really read and change everything in {name}. Files stay as they are. App data and private files are left alone.').replace('{name}', () => '<b>' + esc(x.name) + '</b>'), ok: t('Fix rights') }))) return;
     await runJob(api('shares/rights', { name: x.name }), t('Done')); App.reload();
   },
 
   async remove(x) {
-    if (!(await confirmBox({ title: t('Stop sharing'), text: t('The share {name} is removed. The files in the folder stay where they are.').replace('{name}', '<b>' + esc(x.name) + '</b>'), ok: t('Stop sharing'), danger: true }))) return;
+    if (!(await confirmBox({ title: t('Stop sharing'), text: t('The share {name} is removed. The files in the folder stay where they are.').replace('{name}', () => '<b>' + esc(x.name) + '</b>'), ok: t('Stop sharing'), danger: true }))) return;
     try { await api('shares/delete', { name: x.name }); toast(t('Share removed')); App.reload(); } catch (e) { toast(e.message, 'bad'); }
   },
 
   connect(x) {
     const ip = (this.data.ips || [])[0] || this.data.hostname, enc = encodeURIComponent(x.name);
     const row = (ic, name, addr, how) => `<div class="conn"><div class="row"><i data-i="${ic}"></i><b>${name}</b></div><div class="copy mono">${esc(addr)}</div><small class="muted">${how}</small></div>`;
-    modal({ title: t('Connect to {name}').replace('{name}', esc(x.name)), icon: 'monitor', body: `<div class="stack">
+    modal({ title: t('Connect to {name}').replace('{name}', () => x.name), icon: 'monitor', body: `<div class="stack">
       ${x.smb ? row('windows', 'Windows', `\\\\${ip}\\${x.name}`, t('Open File Explorer, paste this in the address bar and press Enter.')) + row('apple', 'macOS', `smb://${ip}/${enc}`, t('In Finder: Go, Connect to Server.')) + row('linux', 'Linux', `smb://${ip}/${enc}`, t('Paste this in the address bar of your file manager.')) : ''}
       ${x.nfs ? row('linux', 'Linux (NFS)', `${ip}:${x.path}`, t('For servers and media players. NFS asks no password.')) : ''}</div>
       ${x.smb && !(x.guest && x.guestWrite) ? `<p class="muted small" style="margin-bottom:0">${t('Log in with the name and password of a person in Orbit, or of the admin.')} ${t('Windows can use only one name at a time for a NAS. To use another name, first disconnect the old one: open Command Prompt and run')} <span class="copy mono" data-copy="net use &quot;\\\\${esc(ip)}\\${esc(x.name)}&quot; /delete">net use "\\\\${esc(ip)}\\${esc(x.name)}" /delete</span></p>` : ''}`,
@@ -188,14 +188,14 @@ Pages.shares = {
 // people who can open the shared folders (the list is on the Sharing page)
 const People = {
   async remove(u) {
-    if (!(await confirmBox({ title: t('Delete user'), text: t('{name} can no longer open the shares. Files stay where they are.').replace('{name}', '<b>' + esc(u.name) + '</b>'), ok: t('Delete'), danger: true }))) return;
+    if (!(await confirmBox({ title: t('Delete user'), text: t('{name} can no longer open the shares. Files stay where they are.').replace('{name}', () => '<b>' + esc(u.name) + '</b>'), ok: t('Delete'), danger: true }))) return;
     try { await api('users/delete', { name: u.name }); toast(t('User deleted')); App.reload(); } catch (err) { toast(err.message, 'bad'); }
   },
   // shares: also choose the access here; done: called with the name instead of a reload
   edit(u, shares, done) {
     const isNew = !u, list = (shares || []).filter(s => s.smb && !(s.guest && s.guestWrite));
     const m = modal({
-      title: isNew ? t('Add a person') : t('Edit {name}').replace('{name}', esc(u.fullName || u.name)), icon: 'user',
+      title: isNew ? t('Add a person') : t('Edit {name}').replace('{name}', () => u.fullName || u.name), icon: 'user',
       body: `<div class="grid g2">${field(t('Username'), `<input type="text" id="uName" value="${esc(u ? u.name : '')}" ${isNew ? '' : 'readonly'} autocapitalize="off" autocomplete="off">`, isNew ? t('Lowercase letters and numbers, for example: anna') : '')}
         ${field(t('Full name'), `<input type="text" id="uFull" value="${esc(u ? u.fullName : '')}">`, t('Optional'))}</div>
         ${field(isNew ? t('Password') : t('New password'), `<input type="password" id="uPw" autocomplete="new-password" placeholder="${isNew ? '' : t('leave empty to keep')}">`, t('At least 8 characters.'))}
@@ -212,10 +212,13 @@ const People = {
     });
   }
 };
-function changeAdminPassword() {
+async function changeAdminPassword() {
+  let l = {};
+  try { l = await api('linux'); } catch (e) { }
   const m = modal({
     title: t('Change password'), icon: 'key',
-    body: `${field(t('Current password'), '<input type="password" id="cpOld" autocomplete="current-password">')}
+    body: `<p class="muted" style="margin-top:0">${l.sync ? t('One password for everything: this page, network drives and Linux (SSH). They always stay the same.') + ' ' + t('Linux accounts:') + ' ' + esc(l.accounts.join(', ')) + '.' : t('For this page and for network drives.')}</p>
+      ${field(t('Current password'), '<input type="password" id="cpOld" autocomplete="current-password">')}
       ${field(t('New password'), '<input type="password" id="cpNew" autocomplete="new-password">', t('At least 8 characters.'))}
       ${field(t('New password again'), '<input type="password" id="cpNew2" autocomplete="new-password">')}`,
     foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="cpOk2">${t('Save')}</button>`
@@ -223,6 +226,6 @@ function changeAdminPassword() {
   m.$('#cpOk2').onclick = () => busy(m.$('#cpOk2'), async () => {
     if (m.$('#cpNew').value !== m.$('#cpNew2').value) throw new Error(t('The passwords are not the same'));
     await api('account/password', { old: m.$('#cpOld').value, new: m.$('#cpNew').value });
-    m.close(); toast(t('Password changed'));
+    m.close(); toast(t('Password changed')); App.refreshNote();
   });
 }

@@ -22,6 +22,7 @@ Pages.system = {
       </div>
       ${FEAT.network ? `<div class="card"><h3><i data-i="clock"></i>${t('Time')}</h3><div id="syTime"><div class="spinner sm"></div></div></div>
       <div class="card"><h3><i data-i="key"></i>${t('Remote access')}</h3><div id="syRemote"><div class="spinner sm"></div></div></div>` : ''}
+      <div class="card"><h3><i data-i="linux"></i>${t('Linux login')}</h3><div id="syLinux"><div class="spinner sm"></div></div></div>
       <div class="card"><h3><i data-i="shield"></i>${t('About')}</h3>
         <dl class="kv"><dt>${t('Version')}</dt><dd>${BRAND} ${esc(s.version)}</dd><dt>${t('Based on')}</dt><dd>${esc(s.os)}</dd><dt>Kernel</dt><dd>${esc(s.kernel)}</dd></dl>
       </div>
@@ -29,6 +30,7 @@ Pages.system = {
     const style = document.createElement('style');
     style.textContent = '.acc-dot{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;outline:2px solid transparent;outline-offset:2px}.acc-dot.on{outline-color:var(--text)}';
     el.appendChild(style);
+    Pages.system.linux();
     $('#syLang').value = LANG;
     $('#syLang').onchange = async e => { await api('system', { lang: e.target.value }); setLang(e.target.value); App.hello.lang = e.target.value; App.showShell(); };
     $$('[data-th]', el).forEach(b => b.onclick = async () => {
@@ -85,6 +87,42 @@ Pages.system.machine = async function () {
       const https = location.protocol === 'https:';
       setTimeout(() => location.href = `${location.protocol}//${location.hostname}:${https ? sp : hp}/#system`, 3000);
     } else toast(t('Saved'));
+  });
+};
+
+// the Linux system under Orbit: password for SSH and the screen of the NAS
+Pages.system.linux = async function () {
+  const box = $('#syLinux'); if (!box) return;
+  let r;
+  try { r = await api('linux'); } catch (e) { if (box.isConnected) box.textContent = e.message; return; }
+  if (!box.isConnected) return;
+  const user = r.accounts[0], again = () => { if (box.isConnected) Pages.system.linux(); App.refreshNote(); };
+  render(box, `${user === 'root' ? '' : `<div class="copy mono" style="margin-bottom:10px">ssh ${esc(user)}@${esc(location.hostname)}</div>`}
+    ${sw('lxSync', t('Same password as this page'), tf('The Linux accounts {x} always get the password of {y}.', r.accounts.join(', '), App.hello.user), r.sync)}
+    ${r.sync ? '' : `<div class="row" style="margin:4px 0 8px"><button class="btn" id="lxPw"><i data-i="key"></i>${t('Change Linux password')}</button></div>`}
+    ${sw('lxScr', t('No login on the screen of the NAS'), t('After a restart the screen and keyboard on the NAS (or the console in Proxmox) work right away. Everyone who can reach them can then do everything.'), r.noLogin)}`);
+  if ($('#lxPw')) $('#lxPw').onclick = () => Pages.system.linuxPassword();
+  // turning something on asks for the password, turning it off does not
+  const ask = (id, path, title, note) => $(id).onchange = async e => {
+    if (!e.target.checked) { try { await api(path, { on: false }); toast(t('Saved')); } catch (err) { toast(err.message, 'bad'); } again(); return; }
+    const m = modal({ title, icon: 'key', body: (note ? `<p class="muted" style="margin-top:0">${note}</p>` : '') + field(t('Your admin password'), '<input type="password" id="lsA" autocomplete="current-password">', t('To be sure it is you.')),
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="lsOk">${t('Turn on')}</button>`, onClose: again });
+    m.$('#lsOk').onclick = () => busy(m.$('#lsOk'), async () => { await api(path, { on: true, password: m.$('#lsA').value }); toast(t('Saved')); m.close(); });
+  };
+  ask('#lxScr', 'linux/screen', t('No login on the screen of the NAS'));
+  ask('#lxSync', 'linux/sync', t('Same password as this page'), tf('The password of {x} changes to your admin password now.', r.accounts.join(', ')));
+};
+Pages.system.linuxPassword = async function () {
+  const r = await api('linux');
+  const m = modal({ title: t('Change Linux password'), icon: 'key',
+    body: `${r.users.length > 1 ? field(t('Account'), `<select id="lpU">${r.users.map(u => `<option value="${esc(u)}">${esc(u)}${u === 'root' ? ' (' + t('not for SSH') + ')' : ''}</option>`).join('')}</select>`) : ''}
+      <div class="grid g2">${field(t('New password'), '<input type="password" id="lpN" autocomplete="new-password">', t('At least 8 characters.'))}${field(t('New password again'), '<input type="password" id="lpN2" autocomplete="new-password">')}</div>
+      ${field(t('Your admin password'), '<input type="password" id="lpA" autocomplete="current-password">', t('To be sure it is you.'))}`,
+    foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="lpOk">${t('Save')}</button>` });
+  m.$('#lpOk').onclick = () => busy(m.$('#lpOk'), async () => {
+    if (m.$('#lpN').value !== m.$('#lpN2').value) throw new Error(t('The passwords are not the same'));
+    await api('linux/password', { user: m.$('#lpU') ? m.$('#lpU').value : r.users[0], new: m.$('#lpN').value, password: m.$('#lpA').value });
+    m.close(); toast(t('Password changed')); App.refreshNote(); if ($('#syLinux')) Pages.system.linux();
   });
 };
 

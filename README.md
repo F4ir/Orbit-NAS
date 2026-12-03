@@ -96,9 +96,27 @@ curl -fsSL https://github.com/F4ir/Orbit-NAS/releases/latest/download/install.sh
 
 Orbit checks for a new version every few hours (or press *Check now* in *System > Updates & power*) and installs it with one click. Your settings, shares and apps stay. The *System updates* there are the normal Debian security updates.
 
+## One password for everything
+
+The password of your admin account is also the password of the network drives and of Linux (SSH). They always stay the same: change it on the web page or on the screen of the NAS, and it changes everywhere.
+
+Before the first setup, Linux has a default login:
+
+| | User | Password |
+|---|---|---|
+| Installer ISO | `orbit` | `orbit` |
+| Proxmox VM script | `orbit` | `orbit` |
+| Proxmox container | `root` | none, use the console in Proxmox |
+
+**Do the setup on the web page right after the install.** The password you choose there replaces the default one, for `orbit` (SSH) and for `root`. As long as the default password is still in use, Orbit shows a warning on top of every page.
+
+Did you install Orbit on your own Debian, or before version 0.8.1? Then your Linux password stays as it is. You can make it the same in *System > Settings > Linux login*. Two-step login only protects the web page, not SSH and network drives.
+
+After a restart there is no login on the screen of the NAS itself (or the console in Proxmox). You can turn that on or off in the same place.
+
 ## Forgot your password?
 
-Installed with the USB stick? Connect a screen and keyboard to the NAS and choose *Reset the admin password* on the Orbit screen.
+Installed with the USB stick? Connect a screen and keyboard to the NAS and choose *Change password* on the Orbit screen.
 
 Otherwise log in on the NAS (screen and keyboard, or SSH) and run:
 

@@ -75,7 +75,7 @@ const App = {
         ${field(t('Name'), `<input type="text" id="sHost" value="${esc(st.hostname)}">`, t('Letters, numbers and - only.'))}
         <div class="err" id="serr"></div>
         <div class="row"><button class="btn" id="sBack">${t('Back')}</button><button class="btn primary" style="flex:1" id="sNext">${t('Next')}</button></div>`;
-      if (st.step === 2) html = `${steps}<h2>${t('Create your admin account')}</h2><p class="sub">${t('You use this to log in to this page.')}</p>
+      if (st.step === 2) html = `${steps}<h2>${t('Create your admin account')}</h2><p class="sub">${t(this.hello.linuxSync ? 'One password for everything: this page, network drives and Linux (SSH). They always stay the same.' : 'You use this to log in to this page.')}</p>
         ${field(t('Username'), `<input type="text" id="sUser" value="admin" autocapitalize="off">`)}
         ${field(t('Password'), `<input type="password" id="sPw" autocomplete="new-password">`, t('At least 8 characters.'))}
         ${field(t('Password again'), `<input type="password" id="sPw2" autocomplete="new-password">`)}
@@ -160,12 +160,24 @@ const App = {
     if (this.page && Pages[this.page].leave) Pages[this.page].leave();
     clearInterval(this.refreshTimer);
     this.page = page;
+    // a window belongs to its page: it closes when you go to another page (a link, the back button)
+    [...$('#modalRoot').children].reverse().forEach(m => { if (m.closeModal && m.ofPage !== page) m.closeModal(); });
     $('#pageTitle').textContent = t(sec.label);
     $('#pageActions').innerHTML = '';
     $('#page').innerHTML = '<div class="empty"><div class="spinner" style="margin:auto"></div></div>';
     $('#main').scrollTop = 0;
+    this.note();
     this.safeShow(page);
   },
+  // a warning on top of every page while the default password is still in use
+  note() {
+    const n = $('#topNote');
+    n.hidden = !this.hello.defaultPw;
+    if (n.hidden) return;
+    render(n, `<div class="alert warn"><i data-i="alert"></i><div class="grow"><b>${t('Change the default password')}</b><br>${t('Linux (SSH) still has the password that everyone can find. Choose your own now.')}</div><button class="btn sm" id="tnBtn">${t('Change password')}</button></div>`);
+    $('#tnBtn').onclick = () => this.hello.linuxSync ? changeAdminPassword() : Pages.system.linuxPassword();
+  },
+  async refreshNote() { try { const h = await api('hello'); this.hello.defaultPw = h.defaultPw; this.hello.linuxSync = h.linuxSync; this.note(); } catch (e) { } },
   // every page gets its own fresh box: when you click on before a slow page is done,
   // that page finishes in a box that is no longer shown, instead of over the new page
   async safeShow(page) {

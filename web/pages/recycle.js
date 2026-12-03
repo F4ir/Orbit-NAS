@@ -9,7 +9,7 @@ Pages.recycle = {
     App.actions(`<button class="btn" id="rbSet"><i data-i="clock"></i>${t('Empty automatically')}</button>`);
     $('#rbSet').onclick = () => this.settings(r.days);
     if (!r.shares.length) {
-      render(el, emptyState('trash', t('No recycle bin yet'), t('Turn on the recycle bin for a share (Shares > Edit > Extra). Files deleted from your computer then land here first.'), `<a class="btn" href="#shares"><i data-i="share"></i>${t('Shares')}</a>`));
+      render(el, emptyState('trash', t('No recycle bin yet'), t('Turn on the recycle bin for a share (Sharing > Edit > More options). Files deleted from your computer then land here first.'), `<a class="btn" href="#shares"><i data-i="share"></i>${t('Shares')}</a>`));
       return;
     }
     const byShare = {};

@@ -204,6 +204,7 @@ func apiSetup(w http.ResponseWriter, r *http.Request) {
 	} else {
 		go applyShares()
 	}
+	syncLinux(req.Password)
 	go adminSMBOn(req.User, req.Password)
 	newSession(w, r, req.User)
 	ok(w, nil)
@@ -262,25 +263,9 @@ func apiChangeAdminPassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "current password is wrong")
 		return
 	}
-	if err := validPassword(req.New); err != nil {
+	if err := setAdminPassword(user, req.New); err != nil {
 		fail(w, 400, err.Error())
 		return
-	}
-	salt := randHex(16)
-	withState(func(s *State) error {
-		for i := range s.Admins {
-			if s.Admins[i].User == user {
-				s.Admins[i].Salt = salt
-				s.Admins[i].Hash = hashPassword(req.New, salt)
-			}
-		}
-		return nil
-	})
-	if a, _ := adminOf(user); a.SMB != smbOff {
-		if err := adminSMBOn(user, req.New); err != nil && a.SMB != "" {
-			fail(w, 500, err.Error())
-			return
-		}
 	}
 	ok(w, nil)
 }

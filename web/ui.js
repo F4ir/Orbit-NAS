@@ -87,6 +87,7 @@ function modal({ title, body, foot, size, onClose, icon: ic }) {
   // Esc closes only the window on top, not every window under it
   const onKey = e => { if (e.key === 'Escape' && $('#modalRoot').lastElementChild === bg) { e.stopImmediatePropagation(); close(); } };
   document.addEventListener('keydown', onKey);
+  bg.closeModal = close; bg.ofPage = typeof App === 'undefined' ? null : App.page;
   bg.addEventListener('mousedown', e => { if (e.target === bg) bg.dataset.down = 1; });
   bg.addEventListener('mouseup', e => { if (e.target === bg && bg.dataset.down) close(); delete bg.dataset.down; });
   $$('[data-close]', bg).forEach(b => b.onclick = close);

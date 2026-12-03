@@ -2,7 +2,7 @@ package main
 
 // orbit-ui -console: the Orbit screen on the installed NAS itself (screen and keyboard
 // on the machine). While Orbit sets itself up it shows the progress, after that the
-// address to open and a few buttons: reset the admin password, a password for SSH,
+// address to open and a few buttons: reset the admin password, change the password,
 // restart, shut down and a command line.
 
 import (
@@ -343,18 +343,16 @@ func (a *App) consoleAction(id string) {
 		case cs.pw[0] != cs.pw[1]:
 			cs.err = "The two passwords are not the same."
 		default:
-			cmd := exec.Command("chpasswd")
-			cmd.Stdin = strings.NewReader(sshUser + ":" + cs.pw[0] + "\n")
-			if out, err := cmd.CombinedOutput(); err != nil {
-				cs.err = "Could not save: " + strings.TrimSpace(string(out))
+			cmd := exec.Command("nasos", "set-password")
+			cmd.Stdin = strings.NewReader(cs.pw[0] + "\n")
+			out, err := cmd.CombinedOutput()
+			msg := strings.TrimSpace(string(out))
+			if err != nil {
+				cs.err = "Could not save: " + msg
 				return
 			}
-			ip := "this-nas"
-			if len(cs.ips) > 0 {
-				ip = cs.ips[0]
-			}
 			cs.pw = [2]string{}
-			cs.modal, cs.msg = "msg", "Saved. Log in with: ssh "+sshUser+"@"+ip
+			cs.modal, cs.msg = "msg", msg
 		}
 	case "ok":
 		switch cs.modal {
@@ -381,7 +379,7 @@ func (a *App) consoleAction(id string) {
 func (a *App) consoleButtons() []string {
 	switch a.screen {
 	case "ready":
-		return []string{"reset", "ssh", "restart", "poweroff"}
+		return []string{"ssh", "reset", "restart", "poweroff"}
 	case "failed":
 		return []string{"retry", "shell"}
 	}
@@ -557,7 +555,7 @@ func (a *App) drawReady() {
 	}
 	y += 30 * s
 	// buttons
-	labels := [][2]string{{"Reset admin password", "reset"}, {"SSH password", "ssh"}, {"Restart", "restart"}, {"Shut down", "poweroff"}}
+	labels := [][2]string{{"Change password", "ssh"}, {"Reset admin", "reset"}, {"Restart", "restart"}, {"Shut down", "poweroff"}}
 	gap := 12 * s
 	widths := make([]float64, len(labels))
 	rowW := gap * float64(len(labels)-1)
@@ -583,15 +581,15 @@ func (a *App) drawConsoleModal() {
 	okCol := cAcc
 	switch cs.modal {
 	case "reset":
-		title, okLabel = "Reset the admin password?", "Reset"
+		title, okLabel = "Reset the admin account?", "Reset"
 		text = "The admin account is removed. Your files, shares and apps stay. The next visit to the web page asks you to make a new admin account."
 	case "restart":
 		title, okLabel, text = "Restart the NAS?", "Restart", "Shares and apps are gone for a minute or two."
 	case "poweroff":
 		title, okLabel, text, okCol = "Shut down the NAS?", "Shut down", "Shares and apps stop until you turn the NAS on again.", cRed
 	case "ssh":
-		title, okLabel = "Password for SSH", "Save"
-		text = "Log in from another computer with: ssh " + sshUser + "@" + firstOr(cs.ips, "this-nas")
+		title, okLabel = "Change password", "Save"
+		text = "One password for the web page, the network drives and Linux (ssh " + sshUser + "@" + firstOr(cs.ips, "this-nas") + ")."
 	case "msg":
 		title, okLabel, text = "Orbit", "OK", cs.msg
 	}

@@ -59,17 +59,11 @@ ask IP "IP address (dhcp, or for example 192.168.1.50/24)" "dhcp"
 GW=""
 [ "$IP" != dhcp ] && ask GW "Gateway (your router)" "$(ip route | awk '/default/{print $3; exit}')"
 echo
-echo "A login for the VM console (for 'sudo nasos reset-admin' if you forget the web password)."
-ask CONUSER "Console user name" "orbit"
-if [ -z "${CONPASS:-}" ]; then
-  if [ "${YES:-}" = 1 ]; then die "set CONPASS when using YES=1"; fi
-  while true; do
-    read -r -s -p "Console password: " CONPASS </dev/tty; echo
-    read -r -s -p "Again: " P2 </dev/tty; echo
-    [ "$CONPASS" = "$P2" ] && [ ${#CONPASS} -ge 6 ] && break
-    echo "Not the same or shorter than 6 characters, try again."
-  done
-fi
+# Linux login (SSH): user orbit. The first setup on the web page gives it the admin password.
+# With CONPASS (and CONUSER) you choose your own, then it is not kept the same.
+CONUSER="${CONUSER:-orbit}"
+DEFPASS=""
+if [ -z "${CONPASS:-}" ]; then CONUSER=orbit; CONPASS=orbit; DEFPASS=1; fi
 ask ONBOOT "Start with Proxmox (yes/no)" "yes"
 
 echo
@@ -107,9 +101,22 @@ ssh_pwauth: true
 package_update: true
 packages: [qemu-guest-agent, curl, ca-certificates]
 runcmd:
+$( [ -n "$DEFPASS" ] && echo "  - /usr/local/sbin/orbit-remember-default" )
   - systemctl enable --now qemu-guest-agent
   - curl -fsSL "$BASE/install.sh" -o /root/install.sh
   - ORBIT_BASE="$BASE" bash /root/install.sh > /var/log/orbit-install.log 2>&1
+  - nasos screen on
+EOF
+[ -n "$DEFPASS" ] && cat >> "$SNIPDIR/orbit-$VMID.yaml" <<'EOF'
+bootcmd:
+  - [ sh, -c, "mkdir -p /var/lib; touch /var/lib/orbit-linux-sync" ]
+write_files:
+  - path: /usr/local/sbin/orbit-remember-default
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      umask 077
+      getent shadow orbit | cut -d: -f2 > /var/lib/orbit-default-password
 EOF
 
 # ---- VM ----

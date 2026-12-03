@@ -66,7 +66,7 @@ menu() {
 		for ip in $(ips); do printf '      %s%shttp://%s%s\n' "$B" "$A" "$ip" "$N"; any=1; done
 		[ -n "$any" ] || printf '      %sNo network yet. Is the cable connected?%s\n' "$Y" "$N"
 		printf '\n   %s1%s  Reset the admin password\n' "$A" "$N"
-		printf '   %s2%s  Set a password for SSH  %s(user orbit)%s\n' "$A" "$N" "$D" "$N"
+		printf '   %s2%s  Change the password  %s(web page, network drives and Linux)%s\n' "$A" "$N" "$D" "$N"
 		printf '   %s3%s  Restart\n' "$A" "$N"
 		printf '   %s4%s  Shut down\n' "$A" "$N"
 		printf '   %s5%s  Open a shell  %s(advanced)%s\n\n' "$A" "$N" "$D" "$N"
@@ -74,7 +74,8 @@ menu() {
 		local k=""; read -r -n 1 -t 10 k; echo
 		case "$k" in
 			1) if confirm "Remove the admin account? Your files, shares and apps stay. The next visit to the web page asks for a new admin account."; then nasos reset-admin; pause; fi ;;
-			2) echo; passwd orbit && printf '\n   %sDone. Log in with: ssh orbit@%s%s\n' "$G" "$(ips | head -n 1)" "$N"; pause ;;
+			2) echo; read -r -s -p '   New password: ' p1; echo; read -r -s -p '   Again: ' p2; echo; echo
+			   if [ "$p1" = "$p2" ]; then printf '%s\n' "$p1" | nasos set-password; else echo '   The two passwords are not the same.'; fi; pause ;;
 			3) confirm "Restart now?" && systemctl reboot ;;
 			4) confirm "Shut down now?" && systemctl poweroff ;;
 			5) clear; echo "Type exit to go back to the Orbit screen."; bash -l ;;

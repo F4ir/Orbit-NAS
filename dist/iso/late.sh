@@ -54,3 +54,7 @@ cat > /etc/issue <<'I'
   The screen shows the address when it is ready.
 
 I
+# one password: the first setup on the web page gives its password to Linux too.
+# Until then orbit has the default one; its hash tells Orbit when it was changed.
+touch /var/lib/orbit-linux-sync
+(umask 077; getent shadow orbit | cut -d: -f2 > /var/lib/orbit-default-password)

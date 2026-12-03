@@ -266,6 +266,8 @@ func registerAPI(mux *http.ServeMux) {
 			"update":     currentUser(r) != "" && updateAvailable(),
 			"appUpdates": appUpdateCount(),
 			"tourDone":   s.Settings.TourDone,
+			"linuxSync":  linuxSync(),
+			"defaultPw":  currentUser(r) != "" && defaultPassword(), // only for who is logged in
 			"features":   features(),
 		})
 	})
@@ -309,6 +311,10 @@ func registerAPI(mux *http.ServeMux) {
 		apiNetworkSave(w, r)
 	})
 	auth("GET /api/logs", apiLogs)
+	auth("GET /api/linux", apiLinux)
+	auth("POST /api/linux/password", apiLinuxPassword)
+	auth("POST /api/linux/screen", apiLinuxScreen)
+	auth("POST /api/linux/sync", apiLinuxSync)
 	auth("GET /api/machine", apiMachine)
 	auth("POST /api/machine", apiMachineSave)
 

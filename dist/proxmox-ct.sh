@@ -112,6 +112,10 @@ pct exec "$CTID" -- bash -c 'getent hosts deb.debian.org >/dev/null' || die "the
 
 say "Installing Orbit (this takes a few minutes)"
 pct exec "$CTID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 ORBIT_QUIET=1 bash -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null && curl -fsSL '$BASE/install.sh' -o /root/install.sh && ORBIT_BASE='$BASE' bash /root/install.sh"
+# the console in Proxmox works without a login (the container has no password)
+pct exec "$CTID" -- nasos screen on || true
+# root gets the admin password at the first setup on the web page
+pct exec "$CTID" -- touch /var/lib/orbit-linux-sync
 
 ADDR=$(pct exec "$CTID" -- hostname -I | awk '{print $1}')
 echo
