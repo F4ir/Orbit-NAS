@@ -49,6 +49,13 @@ var rePool = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,30}$`)
 var reDataset = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,30}(/[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,60})*$`)
 var reSnapName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,60}$`)
 
+var rePart = regexp.MustCompile(`-part\d+$`)
+var rePartP = regexp.MustCompile(`p\d+$`)
+var reZpoolLine = regexp.MustCompile(`^\s*(pool|state|status|action|scan|config|errors|see|remove):\s?(.*)$`)
+var reDockerDS = regexp.MustCompile(`/[0-9a-f]{64}`)
+var reDigits = regexp.MustCompile(`^\d+$`)
+var rePoolC = regexp.MustCompile(`^c\d`) // zpool does not allow c0, c1...
+
 func zfsAvailable() bool {
 	_, err := os.Stat("/dev/zfs")
 	return err == nil
@@ -105,7 +112,7 @@ func poolStatus(p *Pool) {
 	}
 	for _, l := range strings.Split(o, "\n") {
 		trim := strings.TrimSpace(l)
-		if m := regexp.MustCompile(`^\s*(pool|state|status|action|scan|config|errors|see|remove):\s?(.*)$`).FindStringSubmatch(l); m != nil && !strings.HasPrefix(l, "\t") {
+		if m := reZpoolLine.FindStringSubmatch(l); m != nil && !strings.HasPrefix(l, "\t") {
 			flush()
 			section = m[1]
 			cur.WriteString(m[2])
@@ -115,10 +122,9 @@ func poolStatus(p *Pool) {
 			if trim == "" || strings.HasPrefix(trim, "NAME") {
 				continue
 			}
-			indent := len(l) - len(strings.TrimLeft(l, "\t "))
 			// zpool uses a tab then 2 spaces per level
-			lvl := (len(strings.TrimLeft(l, "\t")) - len(strings.TrimLeft(strings.TrimLeft(l, "\t"), " "))) / 2
-			_ = indent
+			row := strings.TrimLeft(l, "\t")
+			lvl := (len(row) - len(strings.TrimLeft(row, " "))) / 2
 			f := strings.Fields(trim)
 			v := &VDev{Name: f[0], level: lvl}
 			if len(f) >= 5 {
@@ -131,10 +137,7 @@ func poolStatus(p *Pool) {
 			if strings.HasPrefix(v.Name, "/dev/") {
 				v.Path = v.Name
 				if t, err := filepath.EvalSymlinks(v.Name); err == nil {
-					v.Disk = strings.TrimRight(filepath.Base(t), "0123456789")
-					if strings.HasPrefix(filepath.Base(t), "nvme") {
-						v.Disk = regexp.MustCompile(`p\d+$`).ReplaceAllString(filepath.Base(t), "")
-					}
+					v.Disk = wholeDisk(filepath.Base(t))
 				}
 				v.Name = prettyDev(v.Name)
 			}
@@ -210,9 +213,15 @@ func summarizeLayout(parts []string) string {
 }
 
 func prettyDev(p string) string {
-	b := filepath.Base(p)
-	b = regexp.MustCompile(`-part\d+$`).ReplaceAllString(b, "")
-	return b
+	return rePart.ReplaceAllString(filepath.Base(p), "")
+}
+
+// wholeDisk gives the disk of a partition: sda1 -> sda, nvme0n1p2 -> nvme0n1.
+func wholeDisk(dev string) string {
+	if strings.HasPrefix(dev, "nvme") || strings.HasPrefix(dev, "mmcblk") {
+		return rePartP.ReplaceAllString(dev, "")
+	}
+	return strings.TrimRight(dev, "0123456789")
 }
 
 // poolMembers maps kernel names (sdb, sdb1) to the pool that uses them.
@@ -236,11 +245,7 @@ func poolMembers() map[string]string {
 			if real, err := filepath.EvalSymlinks(dev); err == nil {
 				b := filepath.Base(real)
 				out[b] = pool
-				parent := strings.TrimRight(b, "0123456789")
-				if strings.HasPrefix(b, "nvme") {
-					parent = regexp.MustCompile(`p\d+$`).ReplaceAllString(b, "")
-				}
-				out[parent] = pool
+				out[wholeDisk(b)] = pool
 			}
 		}
 	}
@@ -270,7 +275,7 @@ type poolReq struct {
 
 var minDisks = map[string]int{"stripe": 1, "mirror": 2, "raidz1": 3, "raidz2": 4, "raidz3": 5}
 
-// freeDiskIDs returns the stable ids of disks that may be used for a new pool.
+// checkFreeDisks returns the stable ids of disks that may be used for a new pool.
 func checkFreeDisks(ids []string, used map[string]bool) ([]string, error) {
 	disks := listDisks()
 	var out []string
@@ -323,7 +328,7 @@ func apiPoolCreate(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if !rePool.MatchString(req.Name) || minDisks[req.Name] > 0 || strings.HasPrefix(req.Name, "c") && regexp.MustCompile(`^c\d`).MatchString(req.Name) || req.Name == "log" || req.Name == "spare" || req.Name == "cache" {
+	if !rePool.MatchString(req.Name) || minDisks[req.Name] > 0 || rePoolC.MatchString(req.Name) || req.Name == "log" || req.Name == "spare" || req.Name == "cache" {
 		fail(w, 400, "invalid pool name")
 		return
 	}
@@ -331,11 +336,9 @@ func apiPoolCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "choose at least one disk")
 		return
 	}
-	for _, p := range listPools() {
-		if p.Name == req.Name {
-			fail(w, 400, "a pool with this name exists")
-			return
-		}
+	if poolExists(req.Name) {
+		fail(w, 400, "a pool with this name exists")
+		return
 	}
 	used := map[string]bool{}
 	vargs, err := vdevArgs(req.VDevs, used)
@@ -404,7 +407,7 @@ func apiPoolCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	args = append(args, req.Name)
 	args = append(args, vargs...)
-	j := startJobFunc("Create pool "+req.Name, func(j *Job) error {
+	j := startJob("Create pool "+req.Name, func(j *Job) error {
 		if err := j.exec("zpool", args...); err != nil {
 			return err
 		}
@@ -468,7 +471,7 @@ func apiPoolReplace(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unknown pool")
 		return
 	}
-	if !strings.HasPrefix(req.Old, "/dev/") && !regexp.MustCompile(`^\d+$`).MatchString(req.Old) {
+	if !strings.HasPrefix(req.Old, "/dev/") && !reDigits.MatchString(req.Old) {
 		fail(w, 400, "bad device")
 		return
 	}
@@ -513,12 +516,11 @@ func apiPoolReplace(w http.ResponseWriter, r *http.Request) {
 }
 
 func poolExists(name string) bool {
-	for _, p := range listPools() {
-		if p.Name == name {
-			return true
-		}
+	if !zfsAvailable() || !rePool.MatchString(name) {
+		return false
 	}
-	return false
+	_, err := run(15*time.Second, "zpool", "list", "-H", "-o", "name", name)
+	return err == nil
 }
 
 func apiPoolAction(w http.ResponseWriter, r *http.Request) {
@@ -624,7 +626,7 @@ func apiPoolImport(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if !regexp.MustCompile(`^\d+$`).MatchString(req.ID) {
+	if !reDigits.MatchString(req.ID) {
 		fail(w, 400, "bad id")
 		return
 	}
@@ -636,7 +638,7 @@ func apiPoolImport(w http.ResponseWriter, r *http.Request) {
 		}
 		args = append(args, req.NewName)
 	}
-	j := startJob("Import pool", append([]string{"zpool"}, args...))
+	j := startJob("Import pool", func(j *Job) error { return j.exec("zpool", args...) })
 	ok(w, j)
 }
 
@@ -686,7 +688,7 @@ func listDatasets() []Dataset {
 			Mount: f[4], Compression: f[5], Ratio: f[6], Quota: atoi64(f[7]), Reserv: atoi64(f[8]), Recordsize: atoi64(f[9]),
 			Atime: f[10], Sync: f[11], Encrypted: f[12] != "off" && f[12] != "-", Snapshots: counts[f[0]]}
 		// hide docker's internal datasets
-		if strings.Contains(d.Name, "/docker/") && regexp.MustCompile(`/[0-9a-f]{64}`).MatchString(d.Name) {
+		if strings.Contains(d.Name, "/docker/") && reDockerDS.MatchString(d.Name) {
 			continue
 		}
 		out = append(out, d)
@@ -1091,8 +1093,9 @@ func apiBrowse(w http.ResponseWriter, r *http.Request) {
 	if p == "/" {
 		p = "/mnt"
 	}
-	if !strings.HasPrefix(p, "/mnt") {
-		fail(w, 400, "only /mnt can be browsed")
+	p, err := safePath(p)
+	if err != nil {
+		fail(w, 400, err.Error())
 		return
 	}
 	ents, err := os.ReadDir(p)

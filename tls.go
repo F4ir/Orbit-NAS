@@ -81,7 +81,7 @@ func httpsRedirect(httpsPort string, h http.Handler) http.Handler {
 			if port != "443" {
 				target += ":" + port
 			}
-			http.Redirect(w, r, target+r.URL.RequestURI(), http.StatusMovedPermanently)
+			http.Redirect(w, r, target+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 			return
 		}
 		h.ServeHTTP(w, r)

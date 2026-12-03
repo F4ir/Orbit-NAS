@@ -24,9 +24,8 @@ Pages.files = {
     try { r = await api('files?path=' + encodeURIComponent(this.path)); }
     catch (e) { if (this.path !== '/mnt') { this.path = '/mnt'; return this.load(el); } render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
     this.data = r; this.sel.clear();
-    const parts = r.path.split('/').filter(Boolean);
-    const crumbs = parts.map((x, i) => `<a data-go="/${parts.slice(0, i + 1).join('/')}">${esc(i === 0 ? t('All storage') : x)}</a>`).join('<span class="dim"> / </span>');
-    render(el, `<div class="row wrap files-top"><div class="crumbs" style="margin:0;font-size:14px">${crumbs}</div><span class="spacer"></span>
+    const path = crumbs(r.path, 'go', (x, i) => i === 0 ? t('All storage') : x);
+    render(el, `<div class="row wrap files-top"><div class="crumbs" style="margin:0;font-size:14px">${path}</div><span class="spacer"></span>
         ${r.path !== '/mnt' ? `<span class="dim small">${fmtBytes(r.free)} ${t('free')}</span>` : ''}
         <div class="seg" id="fView"><button data-v="list" class="${this.view() === 'list' ? 'on' : ''}" title="${t('List')}"><i data-i="logs"></i></button><button data-v="grid" class="${this.view() === 'grid' ? 'on' : ''}" title="${t('Gallery')}"><i data-i="camera"></i></button></div></div>
       <div id="fBar" class="files-bar" hidden></div>

@@ -27,6 +27,7 @@ type NetIf struct {
 }
 
 const netDir = "/etc/systemd/network"
+const cloudNetCfg = "/etc/cloud/cloud.cfg.d/99-nasos-network.cfg"
 
 func physicalIfs() []string {
 	var out []string
@@ -71,7 +72,7 @@ func readIfs() []NetIf {
 		// in a container the network card is virtual (veth): show those too
 		for _, r := range raw {
 			n := r.Ifname
-			if n != "lo" && !strings.HasPrefix(n, "docker") && !strings.HasPrefix(n, "br-") && !strings.HasPrefix(n, "veth") && !strings.HasPrefix(n, "virbr") {
+			if !virtualIf(n) {
 				phys[n] = true
 			}
 		}
@@ -150,6 +151,7 @@ type pendingNet struct {
 	Deadline int64             `json:"deadline"`
 	NewIP    string            `json:"newIp"`
 	backup   map[string][]byte // file -> old content (nil = did not exist)
+	ifupdown bool              // set up by ifupdown, not by networkd
 	timer    *time.Timer
 }
 
@@ -230,6 +232,7 @@ func apiNetworkSave(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&b, "Address=%s\nGateway=%s\n", req.Address, req.Gateway)
 	}
+	var dns []string
 	for _, d := range req.DNS {
 		d = strings.TrimSpace(d)
 		if d == "" {
@@ -240,6 +243,7 @@ func apiNetworkSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fmt.Fprintf(&b, "DNS=%s\n", d)
+		dns = append(dns, d)
 	}
 	if req.MTU != 0 {
 		if req.MTU < 576 || req.MTU > 9216 {
@@ -248,7 +252,7 @@ func apiNetworkSave(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&b, "\n[Link]\nMTUBytes=%d\n", req.MTU)
 	}
-	if req.DHCP && len(req.DNS) > 0 {
+	if req.DHCP && len(dns) > 0 {
 		b.WriteString("\n[DHCPv4]\nUseDNS=no\n")
 	}
 
@@ -266,6 +270,40 @@ func apiNetworkSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	keep(target)
+	if file := ifupdownFile(req.Iface); file != "" {
+		p.ifupdown = true
+		old, err := os.ReadFile(file)
+		if err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		if !req.DHCP && len(dns) == 0 {
+			dns = readDNS() // a fixed address without DNS: keep the ones in use
+		}
+		files := map[string][]byte{
+			file:   []byte(replaceStanza(string(old), req.Iface, ifupdownStanza(req.Iface, req.DHCP, req.Address, req.Gateway, dns, req.MTU))),
+			target: nil, // from an older Orbit that used networkd here too
+		}
+		switch {
+		case !req.DHCP:
+			files[resolvConf], files[resolvHead] = nameservers(dns), nil
+		case len(dns) > 0:
+			files[resolvHead] = nameservers(dns)
+		default:
+			files[resolvHead] = nil
+		}
+		for f := range files {
+			keep(f)
+		}
+		go func() {
+			time.Sleep(time.Second) // let the response go out first
+			ifupdownApply(req.Iface, files)
+		}()
+		startNetTimer(p)
+		ok(w, p)
+		return
+	}
+	keep(cloudNetCfg)
 	// netplan (cloud images) would fight with us; move its files away
 	np, _ := filepath.Glob("/etc/netplan/*.yaml")
 	for _, f := range np {
@@ -281,7 +319,7 @@ func apiNetworkSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(np) > 0 {
 		os.MkdirAll("/etc/cloud/cloud.cfg.d", 0755)
-		os.WriteFile("/etc/cloud/cloud.cfg.d/99-nasos-network.cfg", []byte("network: {config: disabled}\n"), 0644)
+		os.WriteFile(cloudNetCfg, []byte("network: {config: disabled}\n"), 0644)
 		run(30*time.Second, "netplan", "generate")
 	}
 	run(10*time.Second, "systemctl", "enable", "systemd-networkd")
@@ -290,6 +328,12 @@ func apiNetworkSave(w http.ResponseWriter, r *http.Request) {
 		run(30*time.Second, "networkctl", "reload")
 		run(30*time.Second, "networkctl", "reconfigure", req.Iface)
 	}()
+	startNetTimer(p)
+	ok(w, p)
+}
+
+// startNetTimer puts the old setup back when the change is not confirmed (netMu is held).
+func startNetTimer(p *pendingNet) {
 	p.Deadline = time.Now().Add(90 * time.Second).Unix()
 	p.timer = time.AfterFunc(90*time.Second, func() {
 		netMu.Lock()
@@ -300,10 +344,13 @@ func apiNetworkSave(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	netPending = p
-	ok(w, p)
 }
 
 func revertNet(p *pendingNet) {
+	if p.ifupdown {
+		ifupdownApply(p.Iface, p.backup)
+		return
+	}
 	for f, old := range p.backup {
 		if old == nil {
 			os.Remove(f)
@@ -312,7 +359,6 @@ func revertNet(p *pendingNet) {
 			os.Remove(f + ".bak-nasos")
 		}
 	}
-	os.Remove("/etc/cloud/cloud.cfg.d/99-nasos-network.cfg")
 	run(30*time.Second, "netplan", "generate")
 	run(30*time.Second, "networkctl", "reload")
 	run(30*time.Second, "networkctl", "reconfigure", p.Iface)

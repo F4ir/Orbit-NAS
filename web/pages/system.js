@@ -98,7 +98,7 @@ Pages.system.linux = async function () {
   if (!box.isConnected) return;
   const user = r.accounts[0], again = () => { if (box.isConnected) Pages.system.linux(); App.refreshNote(); };
   render(box, `${user === 'root' ? '' : `<div class="copy mono" style="margin-bottom:10px">ssh ${esc(user)}@${esc(location.hostname)}</div>`}
-    ${sw('lxSync', t('Same password as this page'), tf('The Linux accounts {x} always get the password of {y}.', r.accounts.join(', '), App.hello.user), r.sync)}
+    ${sw('lxSync', t('Same password as this page'), esc(tf('The Linux accounts {x} always get the password of {y}.', r.accounts.join(', '), App.hello.user)), r.sync)}
     ${r.sync ? '' : `<div class="row" style="margin:4px 0 8px"><button class="btn" id="lxPw"><i data-i="key"></i>${t('Change Linux password')}</button></div>`}
     ${sw('lxScr', t('No login on the screen of the NAS'), t('After a restart the screen and keyboard on the NAS (or the console in Proxmox) work right away. Everyone who can reach them can then do everything.'), r.noLogin)}`);
   if ($('#lxPw')) $('#lxPw').onclick = () => Pages.system.linuxPassword();
@@ -110,7 +110,7 @@ Pages.system.linux = async function () {
     m.$('#lsOk').onclick = () => busy(m.$('#lsOk'), async () => { await api(path, { on: true, password: m.$('#lsA').value }); toast(t('Saved')); m.close(); });
   };
   ask('#lxScr', 'linux/screen', t('No login on the screen of the NAS'));
-  ask('#lxSync', 'linux/sync', t('Same password as this page'), tf('The password of {x} changes to your admin password now.', r.accounts.join(', ')));
+  ask('#lxSync', 'linux/sync', t('Same password as this page'), esc(tf('The password of {x} changes to your admin password now.', r.accounts.join(', '))));
 };
 Pages.system.linuxPassword = async function () {
   const r = await api('linux');

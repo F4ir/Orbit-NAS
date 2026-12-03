@@ -41,7 +41,7 @@ const { chromium } = require('playwright');
   if (await p.$('#sNext')) {
     await p.selectOption('#sLang', 'en'); await p.click('#sNext'); await p.fill('#sHost', 'orbit'); await p.click('#sNext');
     await p.fill('#sUser', 'admin'); await p.fill('#sPw', 'demo12345'); await p.fill('#sPw2', 'demo12345');
-    await shot('setup'); await p.click('#sNext'); await p.waitForTimeout(2500);
+    await p.click('#sNext'); await p.waitForTimeout(2500);
   } else { await p.fill('#lu', 'admin'); await p.fill('#lp', 'demo12345'); await p.click('#loginForm button'); await p.waitForTimeout(1500); }
   await go('overview', 6000); await shot('overview');
   await go('storage', 3000); await shot('pools');

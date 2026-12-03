@@ -66,19 +66,20 @@ func isProtected(p string) bool {
 	return p == filesRoot || filepath.Dir(p) == filesRoot
 }
 
-// giveToShares makes new files usable from SMB/NFS shares and apps.
+// giveToShares makes new files usable from SMB/NFS shares and apps. In a share the
+// extra rights come from the folder by themselves; call moveRights for a folder that
+// was made somewhere else.
 func giveToShares(p string, dir bool) {
-	uid, gid := 65534, 100
-	if v := autoVars(); v["PGID"] != "" {
-		fmt.Sscanf(v["PGID"], "%d", &gid)
+	gid := nasGid()
+	if gid < 0 {
+		gid = 100
 	}
-	os.Lchown(p, uid, gid)
+	os.Lchown(p, 65534, gid)
 	if dir {
 		os.Chmod(p, 0775|os.ModeSetgid)
 	} else {
 		os.Chmod(p, 0664)
 	}
-	giveRights(p)
 }
 
 func apiFilesList(w http.ResponseWriter, r *http.Request) {
@@ -222,28 +223,48 @@ func apiFilesUpload(w http.ResponseWriter, r *http.Request) {
 		if _, err := safePath(dst); err != nil {
 			continue
 		}
-		for d := filepath.Dir(dst); d != dir && !exists(d); d = filepath.Dir(d) {
-			defer giveToShares(d, true) // fix owner after the folders exist
+		if err := makeDirs(filepath.Dir(dst)); err != nil {
+			fail(w, 400, err.Error())
+			return
 		}
-		os.MkdirAll(filepath.Dir(dst), 0775)
 		tmp := dst + ".uploading"
-		f, err := os.Create(tmp)
+		os.Remove(tmp) // left over from an upload that was stopped
+		f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
 		if err != nil {
 			fail(w, 400, err.Error())
 			return
 		}
-		if _, err := io.Copy(f, part); err != nil {
-			f.Close()
+		_, err = io.Copy(f, part)
+		if e := f.Close(); err == nil {
+			err = e // a full disk may only show up here
+		}
+		if err == nil {
+			giveToShares(tmp, false)
+			err = os.Rename(tmp, dst)
+		}
+		if err != nil {
 			os.Remove(tmp)
 			fail(w, 400, "upload stopped: "+err.Error())
 			return
 		}
-		f.Close()
-		os.Rename(tmp, dst)
-		giveToShares(dst, false)
 		n++
 	}
 	ok(w, map[string]int{"files": n})
+}
+
+// makeDirs makes a folder and the ones above it, usable from the shares.
+func makeDirs(dir string) error {
+	if exists(dir) {
+		return nil
+	}
+	if err := makeDirs(filepath.Dir(dir)); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0775); err != nil && !os.IsExist(err) {
+		return err
+	}
+	giveToShares(dir, true)
+	return nil
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -306,6 +327,9 @@ func copyTree(src, dst string) error {
 		l, _ := os.Readlink(src)
 		return os.Symlink(l, dst)
 	}
+	if !st.IsDir() && !st.Mode().IsRegular() {
+		return nil // sockets and pipes of a program: nothing to copy
+	}
 	if st.IsDir() {
 		if err := os.MkdirAll(dst, 0775); err != nil {
 			return err
@@ -333,8 +357,13 @@ func copyTree(src, dst string) error {
 		return err
 	}
 	giveToShares(dst, false)
-	os.Chtimes(dst, time.Now(), st.ModTime())
-	return out.Close()
+	if st.Mode()&0100 != 0 {
+		os.Chmod(dst, 0775) // a program stays a program
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Chtimes(dst, time.Now(), st.ModTime())
 }
 
 // apiFilesMove moves or copies items into a folder (as a job, it can take long).
@@ -373,7 +402,7 @@ func apiFilesMove(w http.ResponseWriter, r *http.Request) {
 	if req.Copy {
 		title = "Copy files"
 	}
-	j := startJobFunc(title, func(j *Job) error {
+	j := startJob(title, func(j *Job) error {
 		for _, s := range srcs {
 			d := filepath.Join(dest, filepath.Base(s))
 			j.line(s + " -> " + d)
@@ -384,6 +413,7 @@ func apiFilesMove(w http.ResponseWriter, r *http.Request) {
 			if err := copyTree(s, d); err != nil {
 				return err
 			}
+			moveRights(d)
 			if !req.Copy {
 				if err := os.RemoveAll(s); err != nil {
 					return err

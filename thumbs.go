@@ -70,9 +70,11 @@ func apiFilesThumb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too big", 415)
 		return
 	}
-	thumbSem <- struct{}{}
-	b, err := makeThumb(p, ext)
-	<-thumbSem
+	b, err := func() ([]byte, error) {
+		thumbSem <- struct{}{}
+		defer func() { <-thumbSem }() // also when a broken picture stops the reader
+		return makeThumb(p, ext)
+	}()
 	if err != nil {
 		http.Error(w, "cannot read picture", 415)
 		return
@@ -90,6 +92,10 @@ func makeThumb(p, ext string) ([]byte, error) {
 	raw, err := os.ReadFile(p)
 	if err != nil {
 		return nil, err
+	}
+	// a small file can hold a picture that does not fit in memory
+	if c, _, err := image.DecodeConfig(bytes.NewReader(raw)); err != nil || c.Width*c.Height > 120_000_000 {
+		return nil, fmt.Errorf("picture is too big")
 	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
@@ -161,6 +167,9 @@ func exifOrientation(b []byte) int {
 		}
 		marker := b[i+1]
 		size := int(binary.BigEndian.Uint16(b[i+2:]))
+		if size < 2 {
+			return 1
+		}
 		if marker == 0xE1 && i+4+size <= len(b) {
 			seg := b[i+4 : i+2+size]
 			if len(seg) > 14 && string(seg[:6]) == "Exif\x00\x00" {

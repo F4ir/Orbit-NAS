@@ -1,31 +1,5 @@
 // Virtual machines (KVM via libvirt). Only on a computer, server or VM, not in a container.
 
-function pickFile(start, ext, cb) {
-  let cur = start && start.startsWith('/mnt') ? start.replace(/\/[^/]*\.[a-z0-9]+$/i, '') : '/mnt';
-  const m = modal({
-    title: t('Choose a file'), icon: 'folder', size: 'lg',
-    body: `<div class="crumbs" id="pfCrumbs"></div><div class="folder-list" id="pfList"></div>
-      <p class="muted small">${t('Put ISO files in a share first, then pick them here.')}</p>`,
-    foot: `<button class="btn" data-close>${t('Cancel')}</button>`
-  });
-  async function load(p) {
-    try {
-      const r = await api('browse?ext=' + encodeURIComponent(ext) + '&path=' + encodeURIComponent(p));
-      cur = r.path;
-      const parts = cur.split('/').filter(Boolean);
-      m.$('#pfCrumbs').innerHTML = parts.map((x, i) => `<a data-p="/${parts.slice(0, i + 1).join('/')}">${esc(x)}</a>`).join('<span class="dim">/</span>');
-      const up = cur !== '/mnt' ? `<div data-p="${esc(cur.split('/').slice(0, -1).join('/') || '/mnt')}"><i data-i="back"></i>..</div>` : '';
-      const dirs = r.dirs.map(d => `<div data-p="${esc(cur + '/' + d)}"><i data-i="folder"></i>${esc(d)}</div>`).join('');
-      const files = (r.files || []).map(f => `<div data-f="${esc(cur + '/' + f)}"><i data-i="disk"></i><b>${esc(f)}</b></div>`).join('');
-      m.$('#pfList').innerHTML = up + dirs + files || `<div class="muted" style="cursor:default">${t('No folders here')}</div>`;
-      hydrateIcons(m.el);
-      $$('[data-p]', m.el).forEach(el => el.onclick = () => load(el.dataset.p));
-      $$('[data-f]', m.el).forEach(el => el.onclick = () => { cb(el.dataset.f); m.close(); });
-    } catch (e) { toast(e.message, 'bad'); }
-  }
-  load(cur);
-}
-
 const fmtMem = mb => mb >= 1024 ? (mb / 1024).toFixed(mb % 1024 ? 1 : 0) + ' GB' : mb + ' MB';
 
 Pages.vms = {

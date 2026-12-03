@@ -224,27 +224,19 @@ func rightsTree(root string, max int) (bool, int, error) {
 	return full, n, first
 }
 
-// giveRights sets the rights on one new or moved item when it is in a share.
-func giveRights(p string) {
-	shares := readState().Shares
-	st, err := os.Lstat(p)
-	if err != nil || st.Mode()&os.ModeSymlink != 0 {
-		return
-	}
-	if e := shareACL(shares, p); len(e) > 0 {
-		setRights([]string{p}, st.IsDir(), e)
-	}
-}
-
-// moveRights does the same for a whole folder that was moved into a share.
+// moveRights sets the rights of something that was moved or made inside a share.
 func moveRights(p string) {
-	if len(shareACL(readState().Shares, p)) == 0 {
+	e := shareACL(readState().Shares, p)
+	if len(e) == 0 {
 		return
 	}
-	if st, err := os.Lstat(p); err == nil && st.IsDir() {
+	st, err := os.Lstat(p)
+	switch {
+	case err != nil || st.Mode()&os.ModeSymlink != 0:
+	case st.IsDir():
 		rightsTree(p, 0)
-	} else {
-		giveRights(p)
+	default:
+		setRights([]string{p}, false, e)
 	}
 }
 
@@ -257,7 +249,7 @@ func rightsFor(sh Share) (*Job, error) {
 	if full {
 		return nil, nil
 	}
-	return startJobFunc("Set rights "+sh.Name, func(j *Job) error {
+	return startJob("Set rights "+sh.Name, func(j *Job) error {
 		_, n, err := rightsTree(sh.Path, 0)
 		j.line(fmt.Sprintf("%d files and folders", n))
 		return err
@@ -322,7 +314,7 @@ func apiShareRights(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "folder not found")
 			return
 		}
-		ok(w, startJobFunc("Set rights "+sh.Name, func(j *Job) error {
+		ok(w, startJob("Set rights "+sh.Name, func(j *Job) error {
 			_, n, err := rightsTree(sh.Path, 0)
 			j.line(fmt.Sprintf("%d files and folders", n))
 			return err
@@ -358,7 +350,7 @@ func migrateShares() {
 		return
 	}
 	applyShares()
-	startJobFunc("Set rights of shared folders", func(j *Job) error {
+	startJob("Set rights of shared folders", func(j *Job) error {
 		for _, sh := range shares {
 			if _, err := os.Stat(sh.Path); err != nil {
 				continue

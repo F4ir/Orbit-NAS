@@ -51,6 +51,13 @@ func deletedAt(info fs.FileInfo) int64 {
 	return info.ModTime().Unix()
 }
 
+// realBin: the bin must be a real folder. An app that can write in the share could make
+// it a link, and then emptying it would delete files somewhere else.
+func realBin(bin string) bool {
+	st, err := os.Lstat(bin)
+	return err == nil && st.IsDir()
+}
+
 // recyclePath checks that rel stays inside the bin of the share.
 func recyclePath(shareName, rel string) (Share, string, error) {
 	for _, s := range recycleShares() {
@@ -59,7 +66,10 @@ func recyclePath(shareName, rel string) (Share, string, error) {
 		}
 		bin := filepath.Join(s.Path, ".recycle")
 		p := filepath.Join(bin, filepath.Clean("/"+rel))
-		if p == bin || !strings.HasPrefix(p, bin+"/") || hasCtl(rel) {
+		if p == bin || !strings.HasPrefix(p, bin+"/") || hasCtl(rel) || !realBin(bin) {
+			break
+		}
+		if _, err := safePath(filepath.Dir(p)); err != nil { // a link inside the bin
 			break
 		}
 		return s, p, nil
@@ -143,10 +153,7 @@ func apiRecycleRestore(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		for d := filepath.Dir(dst); d != s.Path && !exists(d); d = filepath.Dir(d) {
-			defer giveToShares(d, true)
-		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0775); err != nil {
+		if err := makeDirs(filepath.Dir(dst)); err != nil {
 			fail(w, 400, err.Error())
 			return
 		}
@@ -166,8 +173,7 @@ func apiRecycleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Share != "" {
 		for _, s := range recycleShares() {
-			if s.Name == req.Share {
-				bin := filepath.Join(s.Path, ".recycle")
+			if bin := filepath.Join(s.Path, ".recycle"); s.Name == req.Share && realBin(bin) {
 				ents, _ := os.ReadDir(bin)
 				for _, e := range ents {
 					os.RemoveAll(filepath.Join(bin, e.Name()))
@@ -183,7 +189,10 @@ func apiRecycleDelete(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, err.Error())
 			return
 		}
-		os.Remove(p)
+		if err := os.Remove(p); err != nil && exists(p) {
+			fail(w, 400, err.Error())
+			return
+		}
 	}
 	ok(w, nil)
 }

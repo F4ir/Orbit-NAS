@@ -45,8 +45,12 @@ func dockerGet(path string, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
-func dockerPost(path string) error {
-	resp, err := dockerHTTP.Post("http://docker"+path, "application/json", nil)
+func dockerDo(method, path string) error {
+	req, err := http.NewRequest(method, "http://docker"+path, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := dockerHTTP.Do(req)
 	if err != nil {
 		return err
 	}
@@ -160,14 +164,9 @@ func apiContainerAction(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch req.Action {
 	case "start", "stop", "restart", "pause", "unpause":
-		err = dockerPost("/containers/" + req.ID + "/" + req.Action)
+		err = dockerDo("POST", "/containers/"+req.ID+"/"+req.Action)
 	case "remove":
-		rq, _ := http.NewRequest("DELETE", "http://docker/containers/"+req.ID+"?force=1", nil)
-		resp, e := dockerHTTP.Do(rq)
-		if e == nil {
-			resp.Body.Close()
-		}
-		err = e
+		err = dockerDo("DELETE", "/containers/"+req.ID+"?force=1")
 	default:
 		fail(w, 400, "unknown action")
 		return
@@ -196,6 +195,27 @@ func composeCmd() []string {
 		return []string{"docker", "compose"}
 	}
 	return []string{"docker-compose"}
+}
+
+// compose is the command for one app: compose(name, dir, "up", "-d").
+func compose(name, dir string, args ...string) []string {
+	c := append(composeCmd(), "-p", name, "-f", filepath.Join(dir, "compose.yml"))
+	return append(c, args...)
+}
+
+// compose runs such a command as part of a task.
+func (j *Job) compose(name, dir string, args ...string) error {
+	c := compose(name, dir, args...)
+	return j.execEnv(nil, dir, c[0], c[1:]...)
+}
+
+// composeCheck tells what is wrong with a compose file, or "".
+func composeCheck(name, dir string) string {
+	c := compose(name, dir, "config", "-q")
+	if o, err := run(30*time.Second, c[0], c[1:]...); err != nil {
+		return "compose file is not valid: " + lastLines(o, 4)
+	}
+	return ""
 }
 
 var reApp = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,30}$`)
@@ -356,6 +376,9 @@ func autoVars() map[string]string {
 	return map[string]string{"PUID": "65534", "PGID": gid, "TZ": tz, "HOSTIP": ip}
 }
 
+var rePort = regexp.MustCompile(`^\d{1,5}$`)
+var reAppData = regexp.MustCompile(`\$\{APPDATA\}(/[A-Za-z0-9_.-]+)*`)
+
 func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Template string            `json:"template"`
@@ -409,7 +432,7 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "unknown app")
 			return
 		}
-		meta.Scheme, meta.WebPath = t.Scheme, t.WebPath
+		meta.Scheme = t.Scheme
 		vars := autoVars()
 		vars["APPDATA"] = filepath.Join(dir, "data")
 		vars["NAME"] = req.Name
@@ -427,7 +450,7 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 			}
 			switch v.Type {
 			case "port":
-				if !regexp.MustCompile(`^\d{1,5}$`).MatchString(val) {
+				if !rePort.MatchString(val) {
 					fail(w, 400, v.Label+": not a port number")
 					return
 				}
@@ -469,7 +492,7 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 		}
 		compose = strings.ReplaceAll(compose, "${DRI}", dri)
 		// create the app data folders up front, owned by the app user
-		for _, m := range regexp.MustCompile(`\$\{APPDATA\}(/[A-Za-z0-9_.-]+)*`).FindAllString(compose, -1) {
+		for _, m := range reAppData.FindAllString(compose, -1) {
 			sub := filepath.Join(dir, "data", strings.TrimPrefix(m, "${APPDATA}"))
 			os.MkdirAll(sub, 0775)
 			uid, _ := strconv.Atoi(vars["PUID"])
@@ -503,21 +526,18 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.Env) != "" {
 		os.WriteFile(filepath.Join(dir, ".env"), []byte(strings.TrimRight(req.Env, "\n")+"\n"), 0600)
 	}
-	cc := composeCmd()
-	if o, err := run(30*time.Second, cc[0], append(append([]string{}, cc[1:]...), "-p", req.Name, "-f", filepath.Join(dir, "compose.yml"), "config", "-q")...); err != nil {
+	if msg := composeCheck(req.Name, dir); msg != "" {
 		// nothing was started yet: take back only what was just written (old app data stays)
 		os.Remove(filepath.Join(dir, "compose.yml"))
 		os.Remove(filepath.Join(dir, ".env"))
-		fail(w, 400, "compose file is not valid: "+lastLines(o, 4))
+		fail(w, 400, msg)
 		return
 	}
-	mb, _ := json.MarshalIndent(meta, "", "  ")
-	os.WriteFile(filepath.Join(dir, ".app.json"), mb, 0644)
+	writeAppMeta(req.Name, meta)
 	started = true
-	j := startJobFunc("Install "+meta.Title, func(j *Job) error {
+	j := startJob("Install "+meta.Title, func(j *Job) error {
 		defer installing.Delete(req.Name)
-		args := append(cc[1:], "-p", req.Name, "-f", filepath.Join(dir, "compose.yml"), "up", "-d", "--remove-orphans")
-		return j.execEnv(nil, dir, cc[0], args...)
+		return j.compose(req.Name, dir, "up", "-d", "--remove-orphans")
 	})
 	ok(w, j)
 }
@@ -551,17 +571,14 @@ func apiAppAction(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	cc := composeCmd()
-	base := append(cc[1:], "-p", req.Name, "-f", filepath.Join(dir, "compose.yml"))
-	c := func(extra ...string) []string { return append(append([]string{cc[0]}, base...), extra...) }
 	var j *Job
 	switch req.Action {
 	case "start":
-		j = startJobFunc("Start "+req.Name, func(j *Job) error { a := c("up", "-d"); return j.execEnv(nil, dir, a[0], a[1:]...) })
+		j = startJob("Start "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "up", "-d") })
 	case "stop":
-		j = startJobFunc("Stop "+req.Name, func(j *Job) error { a := c("stop"); return j.execEnv(nil, dir, a[0], a[1:]...) })
+		j = startJob("Stop "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "stop") })
 	case "restart":
-		j = startJobFunc("Restart "+req.Name, func(j *Job) error { a := c("restart"); return j.execEnv(nil, dir, a[0], a[1:]...) })
+		j = startJob("Restart "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "restart") })
 	case "update":
 		j = updateApp(req.Name)
 	case "undo":
@@ -570,10 +587,9 @@ func apiAppAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "remove":
-		j = startJobFunc("Remove "+req.Name, func(j *Job) error {
+		j = startJob("Remove "+req.Name, func(j *Job) error {
 			dropUndo(readAppMeta(req.Name).Undo)
-			a := c("down", "--remove-orphans")
-			if err := j.execEnv(nil, dir, a[0], a[1:]...); err != nil {
+			if err := j.compose(req.Name, dir, "down", "--remove-orphans"); err != nil {
 				return err
 			}
 			if req.DeleteData {
@@ -584,7 +600,7 @@ func apiAppAction(w http.ResponseWriter, r *http.Request) {
 			return os.Rename(filepath.Join(dir, "compose.yml"), filepath.Join(dir, "compose.yml.removed"))
 		})
 	case "logs":
-		a := c("logs", "--tail", "300", "--no-color")
+		a := compose(req.Name, dir, "logs", "--tail", "300", "--no-color")
 		o, _ := run(20*time.Second, a[0], a[1:]...)
 		ok(w, map[string]string{"log": o})
 		return
@@ -600,13 +616,12 @@ func stopAllApps() {
 	if base == "" {
 		return
 	}
-	cc := composeCmd()
 	ents, _ := os.ReadDir(base)
 	for _, e := range ents {
-		f := filepath.Join(base, e.Name(), "compose.yml")
-		if _, err := os.Stat(f); err == nil {
-			args := append(cc[1:], "-p", e.Name(), "-f", f, "down")
-			run(2*time.Minute, cc[0], args...)
+		dir := filepath.Join(base, e.Name())
+		if exists(filepath.Join(dir, "compose.yml")) {
+			c := compose(e.Name(), dir, "down")
+			run(2*time.Minute, c[0], c[1:]...)
 		}
 	}
 }
@@ -673,8 +688,7 @@ func apiAppComposeSave(w http.ResponseWriter, r *http.Request) {
 			m.Scheme = "http"
 		}
 	}
-	mb, _ := json.MarshalIndent(m, "", "  ")
-	os.WriteFile(appMetaPath(req.Name), mb, 0644)
+	writeAppMeta(req.Name, m)
 	f, ef := filepath.Join(dir, "compose.yml"), filepath.Join(dir, ".env")
 	old, _ := os.ReadFile(f)
 	oldEnv, hadEnv := os.ReadFile(ef)
@@ -704,16 +718,13 @@ func apiAppComposeSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	cc := composeCmd()
-	args := append(append([]string{}, cc[1:]...), "-p", req.Name, "-f", f, "config", "-q")
-	if o, err := run(30*time.Second, cc[0], args...); err != nil {
+	if msg := composeCheck(req.Name, dir); msg != "" {
 		undo()
-		fail(w, 400, "compose file is not valid: "+lastLines(o, 4))
+		fail(w, 400, msg)
 		return
 	}
-	j := startJobFunc("Apply "+req.Name, func(j *Job) error {
-		a := append(append([]string{}, cc[1:]...), "-p", req.Name, "-f", f, "up", "-d", "--remove-orphans")
-		return j.execEnv(nil, dir, cc[0], a...)
+	j := startJob("Apply "+req.Name, func(j *Job) error {
+		return j.compose(req.Name, dir, "up", "-d", "--remove-orphans")
 	})
 	ok(w, j)
 }

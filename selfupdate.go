@@ -132,7 +132,7 @@ func apiSelfUpdateRun(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "no new version available")
 		return
 	}
-	j := startJobFunc("Update Orbit to "+rel.Version, func(j *Job) error {
+	j := startJob("Update Orbit to "+rel.Version, func(j *Job) error {
 		j.line("downloading " + rel.URL)
 		c := &http.Client{Timeout: 10 * time.Minute}
 		resp, err := c.Get(rel.URL)

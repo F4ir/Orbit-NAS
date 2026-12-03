@@ -114,7 +114,7 @@ func TestCleanUp(t *testing.T) {
 	if !exists(filepath.Join(pool, "films/other.mkv")) || !exists(filepath.Join(pool, "films/same-start.mkv")) {
 		t.Error("different file deleted")
 	}
-	c, b = call(t, apiDups, "GET", "/", nil)
+	_, b = call(t, apiDups, "GET", "/", nil)
 	json.Unmarshal(b, &d)
 	if len(d.Groups) != 0 {
 		t.Error("group still listed")

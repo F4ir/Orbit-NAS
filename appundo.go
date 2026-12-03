@@ -95,15 +95,13 @@ func undoApp(name string) *Job {
 	if err != nil {
 		return nil
 	}
-	cc := composeCmd()
-	return startJobFunc("Undo update of "+name, func(j *Job) error {
+	return startJob("Undo update of "+name, func(j *Job) error {
 		m := readAppMeta(name)
 		u := m.Undo
 		if u == nil {
 			return fmt.Errorf("there is no update to undo")
 		}
-		base := append(append([]string{}, cc[1:]...), "-p", name, "-f", filepath.Join(dir, "compose.yml"))
-		j.execEnv(nil, dir, cc[0], append(append([]string{}, base...), "stop")...)
+		j.compose(name, dir, "stop")
 		if u.Snapshot != "" {
 			rel, err := filepath.Rel(u.Mount, dir)
 			if err != nil || strings.HasPrefix(rel, "..") {
@@ -130,7 +128,7 @@ func undoApp(name string) *Job {
 				return err
 			}
 		}
-		if err := j.execEnv(nil, dir, cc[0], append(append([]string{}, base...), "up", "-d", "--remove-orphans")...); err != nil {
+		if err := j.compose(name, dir, "up", "-d", "--remove-orphans"); err != nil {
 			return err
 		}
 		dropUndo(u)

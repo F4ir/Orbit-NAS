@@ -133,14 +133,7 @@ func apiAdminSMB(w http.ResponseWriter, r *http.Request) {
 		ok(w, nil)
 		return
 	}
-	ip := clientIP(r)
-	if d := lockedOut(ip); d > 0 {
-		fail(w, 429, "too many attempts, try again in "+d.Round(time.Second).String())
-		return
-	}
-	if !checkPassword(name, req.Password) {
-		addFail(ip)
-		fail(w, 400, "current password is wrong")
+	if !adminSure(w, r, req.Password) {
 		return
 	}
 	if err := adminSMBOn(name, req.Password); err != nil {

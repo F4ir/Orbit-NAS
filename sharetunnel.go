@@ -209,16 +209,6 @@ func stopOldTunnels() {
 	run(5*time.Second, "pkill", "-f", "^"+regexp.QuoteMeta(cloudflaredPath())+" tunnel")
 }
 
-// shareBase is the internet address for share links, or "" when there is none.
-func shareBase() string {
-	tunMu.Lock()
-	defer tunMu.Unlock()
-	if tunStatus == "online" {
-		return tunURL
-	}
-	return ""
-}
-
 func apiShareOnline(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		var req struct {

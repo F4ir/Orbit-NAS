@@ -14,7 +14,11 @@ if [ -z "$BIN" ]; then
   BIN=$(mktemp)
   echo "== downloading the latest version"
   BASE="${ORBIT_BASE:-https://github.com/$REPO/releases/latest/download}"
-  curl -fsSL "$BASE/nasos" -o "$BIN" || { echo "download failed"; exit 1; }
+  GET="curl -fsSL --connect-timeout 20 --max-time 600 --retry 3 --retry-delay 5"
+  SUM=$($GET "$BASE/latest.json" | sed -n 's/.*"sha256": *"\([0-9a-f]\{64\}\)".*/\1/p') || true
+  [ -n "$SUM" ] || { echo "download failed: cannot read the version list"; exit 1; }
+  $GET "$BASE/nasos" -o "$BIN" || { echo "download failed"; exit 1; }
+  echo "$SUM  $BIN" | sha256sum -c --quiet || { echo "the download is damaged, please try again"; exit 1; }
   chmod +x "$BIN"
 fi
 [ -s "$BIN" ] || { echo "nasos binary not found: $BIN"; exit 1; }

@@ -98,12 +98,26 @@ func loadState() {
 	stMu.Lock()
 	defer stMu.Unlock()
 	state = State{Settings: Settings{Workgroup: "WORKGROUP", SMBEnabled: true, NFSEnabled: true, Discovery: true, SessionDays: 30, Accent: "violet"}}
+	fresh := state
 	b, err := os.ReadFile(statePath())
+	if os.IsNotExist(err) {
+		return // a new install
+	}
 	if err == nil {
-		if err := json.Unmarshal(b, &state); err != nil {
-			log.Printf("state.json unreadable: %v", err)
+		if err = json.Unmarshal(b, &state); err == nil {
+			return
 		}
 	}
+	// A damaged file must never look like a new install: then anyone could make an admin.
+	log.Printf("state.json cannot be read: %v", err)
+	state = fresh
+	good, err := os.ReadFile(statePath() + ".good")
+	if err != nil || json.Unmarshal(good, &state) != nil {
+		log.Fatalf("the settings in %s are damaged and there is no good copy", statePath())
+	}
+	os.Rename(statePath(), statePath()+".damaged")
+	saveState()
+	log.Printf("using the settings from before the last change, the damaged file is %s.damaged", statePath())
 }
 
 // saveState must be called with stMu held.
@@ -112,12 +126,28 @@ func saveState() error {
 	if err != nil {
 		return err
 	}
+	// the settings from before this change stay as a good copy
+	if old, err := os.ReadFile(statePath()); err == nil && json.Valid(old) {
+		writeFileAtomic(statePath()+".good", old, 0600)
+	}
 	return writeFileAtomic(statePath(), b, 0600)
 }
 
 func writeFileAtomic(path string, b []byte, mode os.FileMode) error {
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, mode); err != nil {
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync() // on the disk before it replaces the old one (power cut)
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		os.Remove(tmp)
 		return err
 	}
 	return os.Rename(tmp, path)

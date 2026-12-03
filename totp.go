@@ -9,6 +9,7 @@ import (
 	"encoding/base32"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -88,6 +89,9 @@ func useRecovery(user, code string) bool {
 				keep = append(keep, r)
 			}
 			s.Admins[i].Recovery = keep
+		}
+		if !found {
+			return errors.New("no such code") // nothing to save
 		}
 		return nil
 	})
@@ -169,8 +173,7 @@ func apiTwoFADisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := currentUser(r)
-	if !checkPassword(user, req.Password) {
-		fail(w, 400, "current password is wrong")
+	if !adminSure(w, r, req.Password) {
 		return
 	}
 	withState(func(s *State) error {

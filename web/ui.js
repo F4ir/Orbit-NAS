@@ -64,6 +64,9 @@ function toast(msg, kind = 'good') {
   setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = 0; setTimeout(() => el.remove(), 300); }, kind === 'bad' ? 6000 : 3000);
 }
 
+// an action that failed without its own message still tells the user
+window.addEventListener('unhandledrejection', e => { if (e.reason && e.reason.message) toast(e.reason.message, 'bad'); });
+
 // run an async action on a button with a spinner and error toast
 async function busy(btn, fn) {
   if (btn && btn.disabled) return;
@@ -151,35 +154,46 @@ function copyText(txt) {
 }
 document.addEventListener('click', e => { const c = e.target.closest('.copy'); if (c) copyText(c.dataset.copy || c.textContent.trim()); });
 
-// ---------- folder picker ----------
-function pickFolder(start, cb) {
-  let cur = start && start.startsWith('/mnt') ? start : '/mnt';
+// the path as links: each part opens that folder (attr is where the path goes)
+function crumbs(path, attr, label = (x, i) => x) {
+  const parts = path.split('/').filter(Boolean);
+  return parts.map((x, i) => `<a data-${attr}="${esc('/' + parts.slice(0, i + 1).join('/'))}">${esc(label(x, i))}</a>`).join('<span class="dim"> / </span>');
+}
+
+// ---------- folder and file picker ----------
+function pickFolder(start, cb) { pickPath(start && start.startsWith('/mnt') ? start : '/mnt', '', cb); }
+function pickFile(start, ext, cb) { pickPath(start && start.startsWith('/mnt') ? start.replace(/\/[^/]*\.[a-z0-9]+$/i, '') : '/mnt', ext, cb); }
+function pickPath(cur, ext, cb) {
   const m = modal({
-    title: t('Choose a folder'), icon: 'folder', size: 'lg',
+    title: ext ? t('Choose a file') : t('Choose a folder'), icon: 'folder', size: 'lg',
     body: `<div class="crumbs" id="fpCrumbs"></div><div class="folder-list" id="fpList"></div>
-      <div class="input-row mt"><input type="text" id="fpNew" placeholder="${t('New folder name')}"><button class="btn" id="fpMk"><i data-i="plus"></i>${t('Create')}</button></div>`,
-    foot: `<span class="left muted small mono" id="fpCur"></span><button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="fpOk">${t('Choose this folder')}</button>`
+      ${ext ? `<p class="muted small">${t('Put ISO files in a share first, then pick them here.')}</p>` : `<div class="input-row mt"><input type="text" id="fpNew" placeholder="${t('New folder name')}"><button class="btn" id="fpMk"><i data-i="plus"></i>${t('Create')}</button></div>`}`,
+    foot: `<span class="left muted small mono" id="fpCur"></span><button class="btn" data-close>${t('Cancel')}</button>${ext ? '' : `<button class="btn primary" id="fpOk">${t('Choose this folder')}</button>`}`
   });
   async function load(p) {
     try {
-      const r = await api('browse?path=' + encodeURIComponent(p));
+      const r = await api('browse?path=' + encodeURIComponent(p) + (ext ? '&ext=' + encodeURIComponent(ext) : ''));
       cur = r.path;
-      const parts = cur.split('/').filter(Boolean);
-      m.$('#fpCrumbs').innerHTML = parts.map((x, i) => `<a data-p="/${parts.slice(0, i + 1).join('/')}">${esc(x)}</a>`).join('<span class="dim">/</span>');
-      m.$('#fpList').innerHTML = (cur !== '/mnt' ? `<div data-p="${esc(cur.split('/').slice(0, -1).join('/') || '/mnt')}"><i data-i="back"></i>..</div>` : '') +
-        (r.dirs.length ? r.dirs.map(d => `<div data-p="${esc(cur + '/' + d)}"><i data-i="folder"></i>${esc(d)}</div>`).join('') : `<div class="muted" style="cursor:default">${t('No folders here')}</div>`);
+      m.$('#fpCrumbs').innerHTML = crumbs(cur, 'p');
+      const up = cur !== '/mnt' ? `<div data-p="${esc(cur.split('/').slice(0, -1).join('/') || '/mnt')}"><i data-i="back"></i>..</div>` : '';
+      const dirs = r.dirs.map(d => `<div data-p="${esc(cur + '/' + d)}"><i data-i="folder"></i>${esc(d)}</div>`).join('');
+      const files = ext ? (r.files || []).map(f => `<div data-f="${esc(cur + '/' + f)}"><i data-i="disk"></i><b>${esc(f)}</b></div>`).join('') : '';
+      m.$('#fpList').innerHTML = up + dirs + files || `<div class="muted" style="cursor:default">${t('No folders here')}</div>`;
       m.$('#fpCur').textContent = cur;
-      m.$('#fpOk').disabled = cur === '/mnt';
+      if (!ext) m.$('#fpOk').disabled = cur === '/mnt';
       hydrateIcons(m.el);
-      $$('[data-p]', m.el).forEach(el => el.onclick = () => load(el.dataset.p));
+      m.$$('[data-p]').forEach(el => el.onclick = () => load(el.dataset.p));
+      m.$$('[data-f]').forEach(el => el.onclick = () => { cb(el.dataset.f); m.close(); });
     } catch (e) { toast(e.message, 'bad'); }
   }
-  m.$('#fpMk').onclick = () => {
-    const n = m.$('#fpNew').value.trim();
-    if (!n || /[\/\\]/.test(n)) return;
-    cb(cur + '/' + n); m.close();
-  };
-  m.$('#fpOk').onclick = () => { cb(cur); m.close(); };
+  if (!ext) {
+    m.$('#fpMk').onclick = () => {
+      const n = m.$('#fpNew').value.trim();
+      if (!n || n.includes('/') || n.includes('\\')) return;
+      cb(cur + '/' + n); m.close();
+    };
+    m.$('#fpOk').onclick = () => { cb(cur); m.close(); };
+  }
   load(cur);
 }
 

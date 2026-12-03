@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,6 +69,19 @@ func readMem() (total, avail uint64) {
 	return
 }
 
+// virtualIf: network ports that Docker and virtual machines make for themselves.
+func virtualIf(n string) bool {
+	if n == "lo" {
+		return true
+	}
+	for _, p := range []string{"docker", "br-", "veth", "virbr", "vnet", "macvtap"} {
+		if strings.HasPrefix(n, p) {
+			return true
+		}
+	}
+	return false
+}
+
 func readNet() (rx, tx uint64) {
 	b, _ := os.ReadFile("/proc/net/dev")
 	for _, l := range strings.Split(string(b), "\n")[2:] {
@@ -78,7 +90,7 @@ func readNet() (rx, tx uint64) {
 			continue
 		}
 		n := p[0]
-		if n == "lo" || strings.HasPrefix(n, "veth") || strings.HasPrefix(n, "docker") || strings.HasPrefix(n, "br-") {
+		if virtualIf(n) {
 			continue
 		}
 		r, _ := strconv.ParseUint(p[1], 10, 64)
@@ -172,7 +184,10 @@ func setHostname(h string) error {
 		return err
 	}
 	// keep /etc/hosts in line so sudo and samba don't complain
-	b, _ := os.ReadFile("/etc/hosts")
+	b, err := os.ReadFile("/etc/hosts")
+	if err != nil {
+		return nil // never replace a file that could not be read
+	}
 	lines := strings.Split(string(b), "\n")
 	found := false
 	for i, l := range lines {
@@ -184,8 +199,8 @@ func setHostname(h string) error {
 	if !found {
 		lines = append([]string{"127.0.1.1\t" + h}, lines...)
 	}
-	os.WriteFile("/etc/hosts", []byte(strings.Join(lines, "\n")), 0644)
-	go func() { applyShares() }()
+	writeFileAtomic("/etc/hosts", []byte(strings.Join(lines, "\n")), 0644)
+	go applyShares()
 	return nil
 }
 
@@ -201,7 +216,7 @@ func cpuModel() (string, int) {
 			n++
 		}
 	}
-	model = regexp.MustCompile(`\s+`).ReplaceAllString(model, " ")
+	model = strings.Join(strings.Fields(model), " ")
 	return model, n
 }
 
@@ -272,7 +287,7 @@ func ipAddrs() []string {
 	}
 	json.Unmarshal([]byte(o), &ifs)
 	for _, i := range ifs {
-		if i.Ifname == "lo" || strings.HasPrefix(i.Ifname, "docker") || strings.HasPrefix(i.Ifname, "br-") || strings.HasPrefix(i.Ifname, "veth") {
+		if virtualIf(i.Ifname) {
 			continue
 		}
 		for _, a := range i.AddrInfo {
@@ -315,7 +330,7 @@ func apiOverview(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{
 		"hostname": hostname(), "os": osName(), "kernel": kernel(), "version": Version,
 		"cpu": model, "cores": cores, "memTotal": mt, "memUsed": mt - ma,
-		"uptime": uptime(), "load": strings.Fields(string(l))[:3], "temps": temps(),
+		"uptime": uptime(), "load": append(strings.Fields(string(l)), "0", "0", "0")[:3], "temps": temps(),
 		"ips": ipAddrs(), "pools": pools, "disks": len(disks), "shares": len(shares),
 		"containers": nApps, "running": nRunning, "alerts": alerts,
 		"features": features(), "volumes": listVolumesIfCT(),
@@ -410,6 +425,8 @@ func apiPower(w http.ResponseWriter, r *http.Request) {
 
 // ---------- updates ----------
 
+var reUpgradable = regexp.MustCompile(`^([^/]+)/\S+ (\S+) \S+ \[upgradable from: (\S+)\]`)
+
 func apiUpdatesCheck(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("refresh") == "1" {
 		run(5*time.Minute, "apt-get", "update", "-qq")
@@ -417,9 +434,8 @@ func apiUpdatesCheck(w http.ResponseWriter, r *http.Request) {
 	o, _ := run(time.Minute, "apt", "list", "--upgradable")
 	type pkg struct{ Name, From, To string }
 	var out []pkg
-	re := regexp.MustCompile(`^([^/]+)/\S+ (\S+) \S+ \[upgradable from: (\S+)\]`)
 	for _, l := range strings.Split(o, "\n") {
-		if m := re.FindStringSubmatch(l); m != nil {
+		if m := reUpgradable.FindStringSubmatch(l); m != nil {
 			out = append(out, pkg{m[1], m[3], m[2]})
 		}
 	}
@@ -431,7 +447,7 @@ func apiUpdatesCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiUpdatesRun(w http.ResponseWriter, r *http.Request) {
-	j := startJobFunc("System update", func(j *Job) error {
+	j := startJob("System update", func(j *Job) error {
 		env := append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 		if err := j.execEnv(env, "", "apt-get", "update"); err != nil {
 			return err
@@ -530,7 +546,5 @@ func apiLogs(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "-p", "warning")
 	}
 	o, _ := run(10*time.Second, "journalctl", args...)
-	lines := strings.Split(o, "\n")
-	sort.SliceStable(lines, func(i, j int) bool { return false })
-	ok(w, lines)
+	ok(w, strings.Split(o, "\n"))
 }

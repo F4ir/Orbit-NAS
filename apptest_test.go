@@ -120,7 +120,7 @@ func TestAppStore(t *testing.T) {
 					}
 					break
 				}
-				result, detail = "FAIL", "no answer on "+url
+				result = "FAIL"
 				if url == "" {
 					result, detail = "OK", "no web page ("+ps+")"
 					break

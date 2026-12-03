@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,7 +29,7 @@ func fail(w http.ResponseWriter, code int, msg string) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(v); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(v); err != nil {
 		fail(w, 400, "bad request: "+err.Error())
 		return false
 	}
@@ -39,23 +38,10 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 
 // run executes a command with a timeout and returns trimmed combined output.
 func run(timeout time.Duration, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
-	err := cmd.Run()
-	out := strings.TrimSpace(buf.String())
-	if err != nil {
-		if out == "" {
-			out = err.Error()
-		}
-		return out, fmt.Errorf("%s", out)
-	}
-	return out, nil
+	return runIn(timeout, "", name, args...)
 }
 
+// runIn does the same with text for the command to read.
 func runIn(timeout time.Duration, stdin string, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -88,31 +74,18 @@ var (
 	jobs  []*Job
 )
 
-func startJob(title string, steps ...[]string) *Job {
+func startJob(title string, f func(j *Job) error) *Job {
 	j := &Job{ID: randHex(6), Title: title, Status: "running", Started: time.Now().Unix()}
 	jobMu.Lock()
 	jobs = append(jobs, j)
-	if len(jobs) > 30 {
-		jobs = jobs[len(jobs)-30:]
-	}
-	jobMu.Unlock()
-	go func() {
-		for _, st := range steps {
-			if err := j.exec(st[0], st[1:]...); err != nil {
-				j.line("ERROR: " + err.Error())
-				j.finish("failed")
-				return
-			}
+	// keep the last 30, but never drop one that still runs
+	for i := 0; len(jobs) > 30 && i < len(jobs); {
+		if jobs[i].Status == "running" {
+			i++
+			continue
 		}
-		j.finish("done")
-	}()
-	return j
-}
-
-func startJobFunc(title string, f func(j *Job) error) *Job {
-	j := &Job{ID: randHex(6), Title: title, Status: "running", Started: time.Now().Unix()}
-	jobMu.Lock()
-	jobs = append(jobs, j)
+		jobs = append(jobs[:i], jobs[i+1:]...)
+	}
 	jobMu.Unlock()
 	go func() {
 		if err := f(j); err != nil {
@@ -230,6 +203,17 @@ func needDisks(h handler) handler {
 	}
 }
 
+// needHeader is a simple CSRF protection: another site cannot send our header.
+func needHeader(h handler) handler {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" && r.Header.Get("X-Nas") != "1" {
+			fail(w, 403, "missing header")
+			return
+		}
+		h(w, r)
+	}
+}
+
 type handler func(w http.ResponseWriter, r *http.Request)
 
 func registerAPI(mux *http.ServeMux) {
@@ -244,17 +228,17 @@ func registerAPI(mux *http.ServeMux) {
 				fail(w, 401, "not logged in")
 				return
 			}
-			// simple CSRF protection: state changing calls must be JSON with our header
-			if r.Method != "GET" && r.Header.Get("X-Nas") != "1" {
-				fail(w, 403, "missing header")
-				return
-			}
-			h(w, r)
+			needHeader(h)(w, r)
 		})
 	}
 
 	open("GET /api/hello", func(w http.ResponseWriter, r *http.Request) {
 		s := readState()
+		in := currentUser(r) != ""
+		appUpdates := 0
+		if in {
+			appUpdates = appUpdateCount()
+		}
 		ok(w, map[string]any{
 			"setup":      needsSetup(),
 			"user":       currentUser(r),
@@ -263,29 +247,17 @@ func registerAPI(mux *http.ServeMux) {
 			"lang":       s.Settings.Lang,
 			"accent":     s.Settings.Accent,
 			"theme":      s.Settings.Theme,
-			"update":     currentUser(r) != "" && updateAvailable(),
-			"appUpdates": appUpdateCount(),
+			"update":     in && updateAvailable(),
+			"appUpdates": appUpdates,
 			"tourDone":   s.Settings.TourDone,
 			"linuxSync":  linuxSync(),
-			"defaultPw":  currentUser(r) != "" && defaultPassword(), // only for who is logged in
+			"defaultPw":  in && defaultPassword(), // only for who is logged in
 			"features":   features(),
 		})
 	})
-	open("POST /api/setup", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Nas") != "1" {
-			fail(w, 403, "missing header")
-			return
-		}
-		apiSetup(w, r)
-	})
-	open("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Nas") != "1" {
-			fail(w, 403, "missing header")
-			return
-		}
-		apiLogin(w, r)
-	})
-	open("POST /api/logout", apiLogout)
+	open("POST /api/setup", needHeader(apiSetup))
+	open("POST /api/login", needHeader(apiLogin))
+	open("POST /api/logout", needHeader(apiLogout))
 
 	auth("POST /api/account/password", apiChangeAdminPassword)
 	auth("GET /api/jobs", apiJobs)

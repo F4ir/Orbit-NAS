@@ -230,14 +230,12 @@ func updateApp(name string) *Job {
 	if err != nil {
 		return nil
 	}
-	cc := composeCmd()
-	return startJobFunc("Update "+name, func(j *Job) error {
+	return startJob("Update "+name, func(j *Job) error {
 		prepareUndo(j, name, dir)
-		base := append(append([]string{}, cc[1:]...), "-p", name, "-f", filepath.Join(dir, "compose.yml"))
-		if err := j.execEnv(nil, dir, cc[0], append(append([]string{}, base...), "pull")...); err != nil {
+		if err := j.compose(name, dir, "pull"); err != nil {
 			return err
 		}
-		if err := j.execEnv(nil, dir, cc[0], append(append([]string{}, base...), "up", "-d", "--remove-orphans")...); err != nil {
+		if err := j.compose(name, dir, "up", "-d", "--remove-orphans"); err != nil {
 			return err
 		}
 		j.exec("docker", "image", "prune", "-f")
@@ -297,8 +295,7 @@ func apiAppAutoUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	m := readAppMeta(req.Name)
 	m.AutoUpdate = req.On
-	b, _ := json.MarshalIndent(m, "", "  ")
-	os.WriteFile(appMetaPath(req.Name), b, 0644)
+	writeAppMeta(req.Name, m)
 	ok(w, nil)
 }
 

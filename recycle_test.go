@@ -12,7 +12,10 @@ func TestRecycleBin(t *testing.T) {
 	oldData := dataDir
 	dataDir = t.TempDir()
 	defer func() { dataDir = oldData }()
-	share := filepath.Join(t.TempDir(), "films")
+	oldRoot := filesRoot
+	filesRoot = t.TempDir()
+	defer func() { filesRoot = oldRoot }()
+	share := filepath.Join(filesRoot, "films")
 	loadState()
 	withState(func(s *State) error {
 		s.Shares = []Share{{Name: "films", Path: share, SMB: true, RecycleBin: true}}

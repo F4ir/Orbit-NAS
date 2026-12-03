@@ -15,39 +15,33 @@ import (
 
 // vmDir returns the folder of the VM's first disk.
 func vmDir(name string) (string, error) {
-	for _, v := range listVMs() {
-		if v.Name == name {
-			for _, d := range v.Disks {
-				if d.Device == "disk" && d.Source != "" {
-					return filepath.Dir(d.Source), nil
-				}
-			}
-			return "", fmt.Errorf("this VM has no disk")
+	v := vmByName(name)
+	if v.Name == "" {
+		return "", fmt.Errorf("VM not found")
+	}
+	for _, d := range v.Disks {
+		if d.Device == "disk" && d.Source != "" {
+			return filepath.Dir(d.Source), nil
 		}
 	}
-	return "", fmt.Errorf("VM not found")
+	return "", fmt.Errorf("this VM has no disk")
 }
 
 func vmState(name string) string {
-	for _, v := range listVMs() {
-		if v.Name == name {
-			return v.State
-		}
+	if !reVMName.MatchString(name) {
+		return ""
 	}
-	return ""
+	o, err := virsh("domstate", name)
+	if err != nil {
+		return ""
+	}
+	return o
 }
 
 // datasetForDir finds the ZFS dataset mounted exactly at dir.
 func datasetForDir(dir string) string {
-	o, err := run(15*time.Second, "zfs", "list", "-H", "-o", "name,mountpoint", "-t", "filesystem")
-	if err != nil {
-		return ""
-	}
-	for _, l := range strings.Split(o, "\n") {
-		f := strings.Split(l, "\t")
-		if len(f) == 2 && f[1] == dir {
-			return f[0]
-		}
+	if ds, mnt := datasetContaining(dir); mnt == dir {
+		return ds
 	}
 	return ""
 }
@@ -64,8 +58,6 @@ func makeVMDir(dir string) {
 	}
 	os.MkdirAll(dir, 0755)
 }
-
-var reSnapOK = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,60}$`)
 
 func apiVMSnapshots(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
@@ -100,7 +92,7 @@ func apiVMSnapshotAction(w http.ResponseWriter, r *http.Request) {
 	if req.Snap == "" {
 		req.Snap = time.Now().Format("2006-01-02_15-04")
 	}
-	if !reSnapOK.MatchString(req.Snap) {
+	if !reSnapName.MatchString(req.Snap) {
 		fail(w, 400, "invalid snapshot name")
 		return
 	}
@@ -158,7 +150,7 @@ func apiVMClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newDir := filepath.Join(filepath.Dir(dir), req.NewName)
-	j := startJobFunc("Clone VM "+req.Name, func(j *Job) error {
+	j := startJob("Clone VM "+req.Name, func(j *Job) error {
 		makeVMDir(newDir)
 		return j.exec("virt-clone", "--connect", "qemu:///system", "--original", req.Name, "--name", req.NewName,
 			"--file", filepath.Join(newDir, "disk0.qcow2"))
@@ -178,6 +170,8 @@ type HostDevice struct {
 
 func readSys(p string) string { b, _ := os.ReadFile(p); return strings.TrimSpace(string(b)) }
 
+var rePassClass = regexp.MustCompile(`^0x(03|0401|0403|02|0c03|0106)`)
+
 func hostDevices() (bool, []HostDevice) {
 	out := []HostDevice{}
 	groups, _ := filepath.Glob("/sys/kernel/iommu_groups/*")
@@ -195,7 +189,7 @@ func hostDevices() (bool, []HostDevice) {
 		addr := filepath.Base(d)
 		class := readSys(d + "/class")
 		// only things people pass through: graphics, audio, network, USB/SATA controllers
-		if !regexp.MustCompile(`^0x(03|0401|0403|02|0c03|0106)`).MatchString(class) {
+		if !rePassClass.MatchString(class) {
 			continue
 		}
 		g := ""
@@ -298,7 +292,11 @@ func apiVMDevice(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "bad device")
 		return
 	}
-	f, _ := os.CreateTemp("", "orbit-dev-*.xml")
+	f, err := os.CreateTemp("", "orbit-dev-*.xml")
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
 	f.WriteString(xml)
 	f.Close()
 	defer os.Remove(f.Name())

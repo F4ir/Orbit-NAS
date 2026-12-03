@@ -78,7 +78,8 @@ func powerPlanLoop() {
 		if !day || done == today || now.Before(offT) || now.After(offT.Add(time.Hour)) {
 			continue
 		}
-		if jobsRunning() {
+		// somebody turned it on again after the off time: leave it on
+		if now.Add(-time.Duration(uptime())*time.Second).After(offT) || jobsRunning() {
 			continue
 		}
 		done = today

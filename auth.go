@@ -83,7 +83,11 @@ func lockedOut(ip string) time.Duration {
 			keep = append(keep, t)
 		}
 	}
-	fails[ip] = keep
+	if len(keep) == 0 {
+		delete(fails, ip)
+	} else {
+		fails[ip] = keep
+	}
 	if len(keep) >= 3 {
 		return 5*time.Minute - time.Since(keep[len(keep)-3])
 	}
@@ -114,6 +118,22 @@ func currentUser(r *http.Request) string {
 		}
 	}
 	return ""
+}
+
+// dropSessions logs an admin out everywhere, except the browser that asks for it.
+func dropSessions(user string, r *http.Request) {
+	own := ""
+	if c, err := r.Cookie("nas_session"); err == nil {
+		own = c.Value
+	}
+	sessMu.Lock()
+	for k, s := range sessions {
+		if s.User == user && k != own {
+			delete(sessions, k)
+		}
+	}
+	saveSessionsLocked()
+	sessMu.Unlock()
 }
 
 func newSession(w http.ResponseWriter, r *http.Request, user string) {
@@ -267,5 +287,6 @@ func apiChangeAdminPassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
+	dropSessions(user, r)
 	ok(w, nil)
 }

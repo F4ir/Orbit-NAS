@@ -31,6 +31,7 @@ type consoleState struct {
 	step      int
 	p         float64
 	detail    string
+	slow      time.Time // since when the slow part (building ZFS) runs
 	since     time.Time
 	ips       []string
 	host      string
@@ -183,8 +184,18 @@ func (a *App) consolePoll(force bool) bool {
 					break
 				}
 			}
-			if strings.Contains(cs.detail, "zfs-dkms") || strings.Contains(cs.detail, "linux-headers") {
-				cs.detail += ", this part takes a while"
+			if strings.Contains(cs.detail, "zfs-dkms") {
+				// one long step without news: let the bar go on slowly and tell how long it runs
+				if cs.slow.IsZero() {
+					cs.slow = time.Now()
+				}
+				t := time.Since(cs.slow)
+				k += (1 - k) * 0.9 * (1 - math.Exp(-t.Seconds()/900))
+				cs.detail = "Building ZFS for this computer"
+				if m := int(t.Minutes()); m > 0 {
+					cs.detail += fmt.Sprintf(", %d min so far", m)
+				}
+				cs.detail += ". This is the longest part."
 			}
 		} else {
 			cs.detail = ""

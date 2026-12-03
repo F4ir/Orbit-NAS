@@ -134,6 +134,15 @@ func mountsOf(d lsblkDev) []string {
 	return m
 }
 
+// withChildren lists a device and everything on it, at every level.
+func withChildren(d lsblkDev) []lsblkDev {
+	out := []lsblkDev{d}
+	for _, c := range d.Children {
+		out = append(out, withChildren(c)...)
+	}
+	return out
+}
+
 func isSystemMount(m string) bool {
 	return m == "/" || m == "/boot" || m == "/boot/efi" || m == "[SWAP]" || strings.HasPrefix(m, "/usr") || strings.HasPrefix(m, "/var")
 }
@@ -167,8 +176,12 @@ func listDisks() []Disk {
 		if strings.Contains(strings.ToUpper(disk.Model), "QEMU") || strings.Contains(strings.ToUpper(disk.Model), "VIRTUAL") {
 			disk.Type = "virtual"
 		}
-		all := append([]lsblkDev{d}, d.Children...)
+		// the partitions, and what is on top of them (LVM, RAID, encryption)
+		all := withChildren(d)
 		for _, p := range all {
+			if p.Type != "disk" && p.Type != "part" && disk.Usage == "free" {
+				disk.Usage, disk.FS = "mounted", p.Type // in use, also when it is not mounted itself
+			}
 			for _, m := range mountsOf(p) {
 				if isSystemMount(m) {
 					disk.Usage = "system"
@@ -187,12 +200,12 @@ func listDisks() []Disk {
 					}
 				}
 			}
-			if p.Name != d.Name {
+			if p.Type == "part" {
 				mp := strings.Join(mountsOf(p), ", ")
 				disk.Parts = append(disk.Parts, Part{Name: p.Name, Path: p.Path, Size: p.Size, FS: p.Fstype, Label: p.Label, UUID: p.UUID, Mount: mp})
 			}
 		}
-		if disk.Usage == "free" {
+		if disk.Usage == "free" || disk.Usage == "mounted" {
 			for _, p := range all {
 				if ms := mountsOf(p); len(ms) > 0 {
 					disk.Usage = "mounted"
@@ -229,6 +242,8 @@ func smartFor(dev string, force bool) *Smart {
 	return s
 }
 
+var reSelfTest = regexp.MustCompile(`"self_test":\s*\{\s*"status":\s*\{[^}]*"string":\s*"([^"]+)"`)
+
 func readSmart(dev string) *Smart {
 	o, _ := run(20*time.Second, "smartctl", "-j", "-a", "-n", "standby", dev)
 	var j struct {
@@ -252,11 +267,6 @@ func readSmart(dev string) *Smart {
 		NVMe *struct {
 			PercentageUsed int `json:"percentage_used"`
 		} `json:"nvme_smart_health_information_log"`
-		SelfTest struct {
-			Status struct {
-				String string `json:"string"`
-			} `json:"status"`
-		} `json:"ata_smart_data.self_test"`
 		Smartctl struct {
 			ExitStatus int `json:"exit_status"`
 		} `json:"smartctl"`
@@ -296,7 +306,7 @@ func readSmart(dev string) *Smart {
 	if j.NVMe != nil {
 		s.WearPct = j.NVMe.PercentageUsed
 	}
-	if m := regexp.MustCompile(`"self_test":\s*\{\s*"status":\s*\{[^}]*"string":\s*"([^"]+)"`).FindStringSubmatch(o); m != nil {
+	if m := reSelfTest.FindStringSubmatch(o); m != nil {
 		s.TestStatus = m[1]
 	}
 	smartMu.Lock()
@@ -398,7 +408,7 @@ func apiDiskFormat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	j := startJobFunc("Format "+d.Name+" as "+req.FS, func(j *Job) error {
+	j := startJob("Format "+d.Name+" as "+req.FS, func(j *Job) error {
 		if err := wipeDisk(d.Path); err != nil {
 			return err
 		}
@@ -449,7 +459,10 @@ func apiDiskFormat(w http.ResponseWriter, r *http.Request) {
 }
 
 func addFstab(uuid, mnt, fs string) error {
-	b, _ := os.ReadFile("/etc/fstab")
+	b, err := os.ReadFile("/etc/fstab")
+	if err != nil && !os.IsNotExist(err) {
+		return err // never replace a file that could not be read
+	}
 	if strings.Contains(string(b), "UUID="+uuid) {
 		return nil
 	}
@@ -460,13 +473,16 @@ func addFstab(uuid, mnt, fs string) error {
 	if !strings.HasSuffix(s, "\n") && s != "" {
 		s += "\n"
 	}
-	err := os.WriteFile("/etc/fstab", []byte(s+line), 0644)
+	err = writeFileAtomic("/etc/fstab", []byte(s+line), 0644)
 	run(5*time.Second, "systemctl", "daemon-reload")
 	return err
 }
 
 func removeFstab(uuid string) {
-	b, _ := os.ReadFile("/etc/fstab")
+	b, err := os.ReadFile("/etc/fstab")
+	if err != nil {
+		return // never replace a file that could not be read
+	}
 	var keep []string
 	for _, l := range strings.Split(string(b), "\n") {
 		if strings.HasPrefix(l, "UUID="+uuid+" ") {
@@ -474,7 +490,7 @@ func removeFstab(uuid string) {
 		}
 		keep = append(keep, l)
 	}
-	os.WriteFile("/etc/fstab", []byte(strings.Join(keep, "\n")), 0644)
+	writeFileAtomic("/etc/fstab", []byte(strings.Join(keep, "\n")), 0644)
 	run(5*time.Second, "systemctl", "daemon-reload")
 }
 

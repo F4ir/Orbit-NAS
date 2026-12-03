@@ -99,7 +99,7 @@ func apiSpaceScan(w http.ResponseWriter, r *http.Request) {
 	}
 	spaceBusy = true
 	spaceMu.Unlock()
-	j := startJobFunc("Measure space", func(j *Job) error {
+	j := startJob("Measure space", func(j *Job) error {
 		defer func() { spaceMu.Lock(); spaceBusy = false; spaceMu.Unlock() }()
 		sizes, counts := map[string]int64{}, map[string]int64{}
 		n := 0
@@ -233,7 +233,7 @@ func apiDupScan(w http.ResponseWriter, r *http.Request) {
 	}
 	dupBusy = true
 	dupMu.Unlock()
-	j := startJobFunc("Find double files", func(j *Job) error {
+	j := startJob("Find double files", func(j *Job) error {
 		defer func() { dupMu.Lock(); dupBusy = false; dupMu.Unlock() }()
 		// 1. files of the same size (only files of 1 MB and more, small ones are not worth it)
 		bySize := map[int64][]dupFile{}
@@ -366,6 +366,28 @@ func apiDupDelete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// the search may be old: the copies that stay must still be there, and nothing may have changed
+	for _, g := range dupRes {
+		hit, left := false, 0
+		for _, f := range g.Files {
+			same := unchanged(f, g.Size)
+			if !del[f.Path] {
+				if same {
+					left++
+				}
+				continue
+			}
+			hit = true
+			if !same && exists(f.Path) {
+				fail(w, 400, "a file has changed since the search, search again")
+				return
+			}
+		}
+		if hit && left == 0 {
+			fail(w, 400, "a file has changed since the search, search again")
+			return
+		}
+	}
 	for p := range del {
 		sp, err := safePath(p)
 		if err != nil {
@@ -392,6 +414,12 @@ func apiDupDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	dupRes = keep
 	ok(w, map[string]any{"deleted": n, "freed": freed})
+}
+
+// unchanged: the file is still the one the search found.
+func unchanged(f dupFile, size int64) bool {
+	st, err := os.Lstat(f.Path)
+	return err == nil && st.Mode().IsRegular() && st.Size() == size && st.ModTime().UnixNano() == f.nano
 }
 
 // diskUsed is the space a file really takes on the disk (a new VM disk of 64 GB may use almost nothing)

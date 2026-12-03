@@ -17,6 +17,8 @@ import (
 
 var vmPackages = []string{"qemu-system-x86", "qemu-utils", "libvirt-daemon-system", "libvirt-clients", "virtinst", "ovmf", "swtpm", "swtpm-tools", "pciutils", "usbutils"}
 
+var reVirtSize = regexp.MustCompile(`"virtual-size":\s*(\d+)`)
+var reVMIPv4 = regexp.MustCompile(`ipv4\s+(\d+\.\d+\.\d+\.\d+)`)
 var reVMName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,40}$`)
 
 type VM struct {
@@ -85,19 +87,19 @@ func listVMs() []VM {
 			}
 		}
 		if bl, err := virsh("domblklist", n, "--details"); err == nil {
-			for _, l := range strings.Split(bl, "\n")[2:] {
+			for i, l := range strings.Split(bl, "\n") {
 				f := strings.Fields(l)
-				if len(f) < 4 {
+				if i < 2 || len(f) < 4 { // two header lines
 					continue
 				}
-				d := VMDisk{Device: f[1], Target: f[2], Source: f[3]}
+				d := VMDisk{Device: f[1], Target: f[2], Source: strings.Join(f[3:], " ")}
 				if d.Source == "-" {
 					d.Source = ""
 				}
 				if st, err := os.Stat(d.Source); err == nil && d.Device == "disk" {
 					d.Size = st.Size()
 					if o, err := run(10*time.Second, "qemu-img", "info", "--output=json", "-U", d.Source); err == nil {
-						if m := regexp.MustCompile(`"virtual-size":\s*(\d+)`).FindStringSubmatch(o); m != nil {
+						if m := reVirtSize.FindStringSubmatch(o); m != nil {
 							d.Size = atoi64(m[1])
 						}
 					}
@@ -114,7 +116,7 @@ func listVMs() []VM {
 			}
 			for _, src := range []string{"agent", "lease"} {
 				if a, err := virsh("domifaddr", n, "--source", src); err == nil {
-					for _, m := range regexp.MustCompile(`ipv4\s+(\d+\.\d+\.\d+\.\d+)`).FindAllStringSubmatch(a, -1) {
+					for _, m := range reVMIPv4.FindAllStringSubmatch(a, -1) {
 						if !strings.HasPrefix(m[1], "127.") {
 							vm.IPs = append(vm.IPs, m[1])
 						}
@@ -129,6 +131,16 @@ func listVMs() []VM {
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out
+}
+
+// vmByName returns the VM, or an empty one.
+func vmByName(name string) VM {
+	for _, v := range listVMs() {
+		if v.Name == name {
+			return v
+		}
+	}
+	return VM{}
 }
 
 func apiVMs(w http.ResponseWriter, r *http.Request) {
@@ -151,7 +163,7 @@ func apiVMEnable(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "virtual machines do not work in a container")
 		return
 	}
-	j := startJobFunc("Turn on virtual machines", func(j *Job) error {
+	j := startJob("Turn on virtual machines", func(j *Job) error {
 		env := append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 		if err := j.execEnv(env, "", "apt-get", "update"); err != nil {
 			return err
@@ -204,7 +216,7 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	folder := filepath.Clean(req.Folder)
-	if !strings.HasPrefix(folder, "/mnt/") || hasCtl(folder) {
+	if !strings.HasPrefix(folder, "/mnt/") || hasCtl(folder) || strings.Contains(folder, ",") {
 		fail(w, 400, "the folder must be on a pool or disk (under /mnt)")
 		return
 	}
@@ -215,7 +227,7 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 	iso := ""
 	if req.ISO != "" {
 		iso = filepath.Clean(req.ISO)
-		if !strings.HasPrefix(iso, "/mnt/") || !strings.HasSuffix(strings.ToLower(iso), ".iso") {
+		if !strings.HasPrefix(iso, "/mnt/") || !strings.HasSuffix(strings.ToLower(iso), ".iso") || strings.Contains(iso, ",") {
 			fail(w, 400, "choose an .iso file under /mnt")
 			return
 		}
@@ -273,7 +285,7 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 	if !req.Start {
 		args = append(args, "--noreboot")
 	}
-	j := startJobFunc("Create VM "+req.Name, func(j *Job) error {
+	j := startJob("Create VM "+req.Name, func(j *Job) error {
 		makeVMDir(dir) // own ZFS dataset when on a pool, so the VM can have snapshots
 		if err := j.exec("virt-install", args...); err != nil {
 			return err
@@ -332,13 +344,9 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 		}
 	case "iso": // put in or take out an ISO
 		target := ""
-		for _, v := range listVMs() {
-			if v.Name == req.Name {
-				for _, d := range v.Disks {
-					if d.Device == "cdrom" {
-						target = d.Target
-					}
-				}
+		for _, d := range vmByName(req.Name).Disks {
+			if d.Device == "cdrom" {
+				target = d.Target
 			}
 		}
 		if target == "" {
@@ -353,18 +361,27 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 				fail(w, 400, "choose an .iso file under /mnt")
 				return
 			}
-			o, err = virsh("change-media", req.Name, target, iso, "--insert", "--config", "--force")
+			o, err = virsh("change-media", req.Name, target, iso, "--update", "--config", "--force")
 			if err == nil {
 				cdInBootOrder(req.Name, target)
 			}
 		}
 	case "delete":
 		dir, _ := vmDir(req.Name)
-		virsh("destroy", req.Name)
 		a := []string{"undefine", req.Name, "--nvram", "--tpm"}
 		if req.DeleteDisks {
-			a = append(a, "--remove-all-storage")
+			// only the disks: "--remove-all-storage" would also delete an ISO in the CD drive
+			var targets []string
+			for _, d := range vmByName(req.Name).Disks {
+				if d.Device == "disk" && d.Source != "" {
+					targets = append(targets, d.Target)
+				}
+			}
+			if len(targets) > 0 {
+				a = append(a, "--storage", strings.Join(targets, ","))
+			}
 		}
+		virsh("destroy", req.Name)
 		o, err = virsh(a...)
 		if err == nil && req.DeleteDisks && dir != "" && filepath.Base(dir) == req.Name {
 			removeVMDir(dir)
@@ -387,12 +404,7 @@ func apiVMConsole(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "bad request")
 		return
 	}
-	port := 0
-	for _, v := range listVMs() {
-		if v.Name == name {
-			port = v.VNC
-		}
-	}
+	port := vmByName(name).VNC
 	if port == 0 {
 		fail(w, 400, "the VM is not running")
 		return
