@@ -14,6 +14,7 @@ type Admin struct {
 	Hash     string   `json:"hash"`
 	TOTP     string   `json:"totp,omitempty"`     // two-step login secret, empty = off
 	Recovery []string `json:"recovery,omitempty"` // hashes of one-time recovery codes
+	SMB      string   `json:"smb,omitempty"`      // access to the shared folders, see adminsmb.go
 }
 
 type Share struct {
@@ -82,6 +83,7 @@ type State struct {
 	PowerPlan   *PowerPlan   `json:"powerPlan,omitempty"`
 	WakeDevices []WakeDevice `json:"wakeDevices,omitempty"`
 	Settings    Settings     `json:"settings"`
+	ShareRights int          `json:"shareRights,omitempty"` // see migrateShares
 }
 
 var (

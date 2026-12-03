@@ -344,6 +344,8 @@ func registerAPI(mux *http.ServeMux) {
 	auth("POST /api/shares", apiShareSave)
 	auth("POST /api/shares/delete", apiShareDelete)
 	auth("POST /api/shares/settings", apiShareSettings)
+	auth("POST /api/shares/rights", apiShareRights)
+	auth("POST /api/account/smb", apiAdminSMB)
 	auth("GET /api/users", apiUsers)
 	auth("POST /api/users", apiUserSave)
 	auth("POST /api/users/delete", apiUserDelete)

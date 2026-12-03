@@ -1,106 +1,169 @@
+// Sharing: shared folders, people and share links together on one page.
+const ACCESS = [['none', 'None'], ['read', 'Read'], ['write', 'Change']];
+const accessSeg = (key, val) => `<div class="seg sm" data-acc="${esc(key)}" data-val="${val}">${ACCESS.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === val ? 'on' : ''}">${t(l)}</button>`).join('')}</div>`;
+const accessOf = (s, u) => s.writeUsers.includes(u) ? 'write' : s.readUsers.includes(u) ? 'read' : 'none';
+function wireSegs(root) {
+  $$('.seg[data-acc]', root).forEach(g => $$('button', g).forEach(b => b.onclick = () => { g.dataset.val = b.dataset.v; $$('button', g).forEach(x => x.classList.toggle('on', x === b)); }));
+}
+
 Pages.shares = {
   async show(el) {
-    App.actions(`<button class="btn" id="aSet"><i data-i="settings"></i>${t('Sharing settings')}</button><button class="btn primary" id="aShare"><i data-i="plus"></i>${t('New share')}</button>`);
-    let r;
-    try { r = await api('shares'); this.users = await api('users'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
-    this.data = r;
+    App.actions(`<button class="btn" id="aSet"><i data-i="settings"></i>${t('Settings')}</button><button class="btn primary" id="aShare"><i data-i="plus"></i>${t('New shared folder')}</button>`);
+    const [r, users, links, o] = await Promise.all([api('shares'), api('users'), api('files/links').catch(() => []), Pages.files.online()]);
+    this.data = r; this.users = users.filter(u => !u.admin);
+    const F = Pages.files, s = r.settings, me = App.hello.user, admin = users.find(u => u.admin && u.name === me);
     $('#aShare').onclick = () => this.edit(null);
     $('#aSet').onclick = () => this.settings();
-    const ip = (r.ips || [])[0] || r.hostname;
-    const s = r.settings;
     const off = [];
-    if (!s.smbEnabled) off.push('SMB');
-    if (!s.nfsEnabled && FEAT.nfs) off.push('NFS');
+    if (!s.smbEnabled && r.shares.some(x => x.smb)) off.push('SMB');
+    if (!s.nfsEnabled && FEAT.nfs && r.shares.some(x => x.nfs)) off.push('NFS');
+    const who = x => {
+      if (x.smb && x.guest && x.guestWrite) return t('Everyone can read and change');
+      const p = [...x.writeUsers, ...x.readUsers.map(u => `${u} (${t('read')})`)];
+      if (x.smb && x.guest) return t('Everyone can read') + (x.writeUsers.length ? ', ' + t('change:') + ' ' + x.writeUsers.join(', ') : '');
+      if (!x.smb) return t('Linux computers in the network (NFS)');
+      return p.length ? p.join(', ') : t('Only the admin');
+    };
+    const canOpen = u => r.shares.filter(x => x.smb && (x.guest || accessOf(x, u) !== 'none')).map(x => x.name);
     render(el, `${off.length ? `<div class="alert warn"><i data-i="alert"></i><div class="grow">${off.join(' + ')} ${t('is turned off. Shares of this type are not reachable.')}</div><button class="btn sm" id="sOn">${t('Turn on')}</button></div>` : ''}
-      ${r.shares.length ? `<div class="stack">${r.shares.map((x, i) => {
-        const who = x.guest ? (x.guestWrite ? t('Everyone can read and write') : t('Everyone can read')) :
-          (x.writeUsers.length + x.readUsers.length ? [...x.writeUsers.map(u => u + ' (' + t('write') + ')'), ...x.readUsers.map(u => u + ' (' + t('read') + ')')].join(', ') : t('All users can read'));
-        return `<div class="card"><div class="pool-head"><div class="ic"><i data-i="share"></i></div>
-          <div style="flex:1;min-width:0"><div class="row wrap"><h3>${esc(x.name)}</h3>${x.smb ? '<span class="pill acc">SMB</span>' : ''}${x.nfs ? '<span class="pill acc">NFS</span>' : ''}${x.timeMachine ? '<span class="pill">Time Machine</span>' : ''}${x.recycleBin ? `<span class="pill">${t('Recycle bin')}</span>` : ''}${x.hidden ? `<span class="pill">${t('Hidden')}</span>` : ''}${!x.exists ? `<span class="pill bad">${t('Folder missing')}</span>` : ''}</div>
-          <div class="muted small mono">${esc(x.path)}${x.used ? ' · ' + fmtBytes(x.used) : ''}</div></div>
-          <button class="btn sm" data-e="${i}"><i data-i="edit"></i>${t('Edit')}</button><button class="icon-btn" data-d="${i}"><i data-i="trash"></i></button></div>
-          <div class="muted small" style="margin:14px 0 12px"><i data-i="users" style="width:14px;height:14px;vertical-align:-2px"></i> ${esc(who)}</div>
-          <div class="connect">
-            ${x.smb ? `<div><span><i data-i="windows" style="width:13px;height:13px"></i> Windows</span><div class="copy">\\\\${esc(ip)}\\${esc(x.name)}</div></div>
-            <div><span><i data-i="apple" style="width:13px;height:13px"></i> macOS</span><div class="copy">smb://${esc(ip)}/${esc(encodeURIComponent(x.name))}</div></div>` : ''}
-            ${x.nfs ? `<div><span><i data-i="linux" style="width:13px;height:13px"></i> Linux (NFS)</span><div class="copy">${esc(ip)}:${esc(x.path)}</div></div>`
-            : x.smb ? `<div><span><i data-i="linux" style="width:13px;height:13px"></i> Linux</span><div class="copy">smb://${esc(ip)}/${esc(encodeURIComponent(x.name))}</div></div>` : ''}
-          </div></div>`;
-      }).join('')}</div>`
-      : emptyState('share', t('No shares yet'), t('A share is a folder you can open on your Windows, macOS or Linux computer.'), `<button class="btn primary" id="eShare"><i data-i="plus"></i>${t('New share')}</button>`)}`);
+      <div class="card tight" id="sec-shares"><div class="card-h"><h3><i data-i="share"></i>${t('Shared folders')}</h3></div>
+        ${r.shares.map((x, i) => `<div class="list-item click" data-e="${i}"><div class="ic"><i data-i="folder"></i></div>
+          <div class="main"><b>${esc(x.name)}${x.nfs ? ' <span class="pill">NFS</span>' : ''}${x.timeMachine ? ' <span class="pill">Time Machine</span>' : ''}${x.hidden ? ` <span class="pill">${t('Hidden')}</span>` : ''}${!x.exists ? ` <span class="pill bad">${t('Folder missing')}</span>` : ''}</b>
+            <small>${esc(who(x))}</small><small class="dim">${esc(x.path.replace(/^\/mnt\//, ''))}${x.used ? ' · ' + fmtBytes(x.used) : ''}</small></div>
+          ${x.exists && !x.rights ? `<button class="btn sm warn" data-r="${i}"><i data-i="alert"></i>${t('Fix rights')}</button>` : ''}
+          <button class="btn sm" data-c="${i}"><i data-i="monitor"></i><span class="hide-s">${t('Connect')}</span></button><button class="icon-btn" data-m="${i}" title="${t('More')}"><i data-i="more"></i></button></div>`).join('')
+        || emptyState('share', t('No shared folders yet'), t('A shared folder shows up on your Windows, Mac or Linux computer, like a USB stick in the network.'), `<button class="btn primary" id="eShare"><i data-i="plus"></i>${t('New shared folder')}</button>`)}
+      </div>
+      <div class="grid g2 mt">
+        <div class="card tight" id="sec-users"><div class="card-h"><h3><i data-i="users"></i>${t('People')}</h3><button class="btn sm" id="aUser"><i data-i="plus"></i>${t('Add')}</button></div>
+          <div class="list-item"><div class="ic"><i data-i="shield"></i></div><div class="main"><b>${esc(me)} <span class="pill acc">${t('Admin')}</span></b><small>${admin ? t('All shared folders, with the password of this page') : t('Cannot open shared folders yet')}</small></div>
+            ${admin ? `<button class="icon-btn" id="adM" title="${t('More')}"><i data-i="more"></i></button>` : `<button class="btn sm" id="adOn">${t('Turn on')}</button>`}</div>
+          ${this.users.map((u, i) => `<div class="list-item click" data-ue="${i}"><div class="ic"><i data-i="user"></i></div>
+            <div class="main"><b>${esc(u.fullName || u.name)}</b><small>${esc(u.fullName ? u.name + ' · ' : '')}${esc(canOpen(u.name).join(', ') || t('no shared folders'))}</small></div>
+            ${u.smb ? '' : `<span class="pill warn">${t('No password')}</span>`}<button class="icon-btn" data-um="${i}" title="${t('More')}"><i data-i="more"></i></button></div>`).join('')}
+          ${this.users.length ? '' : `<p class="muted small" style="margin:12px 4px 4px">${t('Add a person for everyone who should open the folders with their own name and password.')}</p>`}
+        </div>
+        <div class="card tight" id="sec-links"><div class="card-h"><h3><i data-i="external"></i>${t('Share links')}</h3><button class="btn sm" id="lkNet"><i data-i="globe"></i>${t('Internet')}${o.status === 'online' ? ' <span class="dot good"></span>' : ''}</button></div>
+          ${links.map((l, i) => `<div class="list-item"><div class="ic"><i data-i="${l.path.endsWith('/') ? 'folder' : 'logs'}"></i></div><div class="main"><b>${esc(l.path.split('/').filter(Boolean).pop())}</b><small>${l.expires ? t('Valid until') + ' ' + fmtDate(l.expires) : t('Always valid')} · ${t(o.status === 'online' ? 'works everywhere' : 'only in your own network')}</small></div>
+            <button class="icon-btn" data-lc="${i}" title="${t('Copy')}"><i data-i="copy"></i></button><button class="icon-btn" data-lx="${i}" title="${t('Delete')}"><i data-i="trash"></i></button></div>`).join('')
+          || `<p class="muted small" style="margin:12px 4px 4px">${t('Send a file to someone without an account. Make a link in Files, in the menu of a file or folder.')} <a href="#files">${t('Open Files')}</a></p>`}
+        </div>
+      </div>`);
+    const stop = (b, f) => b.onclick = e => { e.stopPropagation(); f(e); };
     $$('[data-e]', el).forEach(b => b.onclick = () => this.edit(r.shares[b.dataset.e]));
-    $$('[data-d]', el).forEach(b => b.onclick = async () => {
-      const x = r.shares[b.dataset.d];
-      if (!(await confirmBox({ title: t('Remove share'), text: t('The share {name} is removed. The files in the folder stay where they are.').replace('{name}', '<b>' + esc(x.name) + '</b>'), ok: t('Remove'), danger: true }))) return;
-      try { await api('shares/delete', { name: x.name }); toast(t('Share removed')); App.reload(); } catch (e) { toast(e.message, 'bad'); }
-    });
+    $$('[data-c]', el).forEach(b => stop(b, () => this.connect(r.shares[b.dataset.c])));
+    $$('[data-r]', el).forEach(b => stop(b, () => this.rights(r.shares[b.dataset.r])));
+    $$('[data-m]', el).forEach(b => stop(b, () => {
+      const x = r.shares[b.dataset.m];
+      popMenu(b, [{ icon: 'edit', label: t('Edit'), run: () => this.edit(x) },
+        { icon: 'folder', label: t('Open in Files'), run: () => { Pages.files.path = x.path; location.hash = 'files/' + encodeURIComponent(x.path); } },
+        { icon: 'key', label: t('Fix rights'), run: () => this.rights(x) }, '-',
+        { icon: 'trash', label: t('Stop sharing'), danger: true, run: () => this.remove(x) }]);
+    }));
+    const U = People;
+    $('#aUser').onclick = () => U.edit(null, r.shares);
+    $$('[data-ue]', el).forEach(b => b.onclick = () => U.edit(this.users[b.dataset.ue], r.shares));
+    $$('[data-um]', el).forEach(b => stop(b, () => {
+      const u = this.users[b.dataset.um];
+      popMenu(b, [{ icon: 'edit', label: t('Edit'), run: () => U.edit(u, r.shares) }, { icon: 'trash', label: t('Delete'), danger: true, run: () => U.remove(u) }]);
+    }));
+    const on = $('#adOn'); if (on) on.onclick = () => this.adminOn();
+    const am = $('#adM'); if (am) am.onclick = () => popMenu(am, [{ icon: 'key', label: t('Change password'), run: () => changeAdminPassword() },
+      { icon: 'x', label: t('Turn off shared folders for the admin'), danger: true, run: async () => { try { await api('account/smb', { on: false }); toast(t('Saved')); App.reload(); } catch (e) { toast(e.message, 'bad'); } } }]);
+    $('#lkNet').onclick = () => F.netSettings(() => { if (App.page === 'shares') App.reload(); });
+    $$('[data-lc]', el).forEach(b => b.onclick = () => copyText(F.linkFor(o, links[b.dataset.lc].token)));
+    $$('[data-lx]', el).forEach(b => b.onclick = () => busy(b, async () => { await api('files/links/delete', { token: links[b.dataset.lx].token }); toast(t('Deleted')); App.reload(); }));
     const e = $('#eShare'); if (e) e.onclick = () => this.edit(null);
-    const on = $('#sOn'); if (on) on.onclick = () => busy(on, async () => { await api('shares/settings', { ...s, smbEnabled: true, nfsEnabled: true }); App.reload(); });
+    const so = $('#sOn'); if (so) so.onclick = () => busy(so, async () => { await api('shares/settings', { ...s, smbEnabled: s.smbEnabled || off.includes('SMB'), nfsEnabled: s.nfsEnabled || off.includes('NFS') }); App.reload(); });
+  },
+
+  adminOn() {
+    const m = modal({ title: t('Shared folders for the admin'), icon: 'shield',
+      body: `<p class="muted" style="margin-top:0">${t('You can then open all shared folders on your computer with your admin name and password. Two-step login codes are not asked there.')}</p>${field(t('Your password'), '<input type="password" id="adPw" autocomplete="current-password">')}`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="adOk">${t('Turn on')}</button>` });
+    const go = () => busy(m.$('#adOk'), async () => { await api('account/smb', { on: true, password: m.$('#adPw').value }); m.close(); toast(t('Saved')); App.reload(); });
+    m.$('#adOk').onclick = go; m.$('#adPw').onkeydown = e => { if (e.key === 'Enter') go(); };
+  },
+
+  async rights(x) {
+    if (!(await confirmBox({ title: t('Fix rights'), text: t('Orbit makes sure that the people you chose can really read and change everything in {name}. Files stay as they are. App data and private files are left alone.').replace('{name}', '<b>' + esc(x.name) + '</b>'), ok: t('Fix rights') }))) return;
+    await runJob(api('shares/rights', { name: x.name }), t('Done')); App.reload();
+  },
+
+  async remove(x) {
+    if (!(await confirmBox({ title: t('Stop sharing'), text: t('The share {name} is removed. The files in the folder stay where they are.').replace('{name}', '<b>' + esc(x.name) + '</b>'), ok: t('Stop sharing'), danger: true }))) return;
+    try { await api('shares/delete', { name: x.name }); toast(t('Share removed')); App.reload(); } catch (e) { toast(e.message, 'bad'); }
+  },
+
+  connect(x) {
+    const ip = (this.data.ips || [])[0] || this.data.hostname, enc = encodeURIComponent(x.name);
+    const row = (ic, name, addr, how) => `<div class="conn"><div class="row"><i data-i="${ic}"></i><b>${name}</b></div><div class="copy mono">${esc(addr)}</div><small class="muted">${how}</small></div>`;
+    modal({ title: t('Connect to {name}').replace('{name}', esc(x.name)), icon: 'monitor', body: `<div class="stack">
+      ${x.smb ? row('windows', 'Windows', `\\\\${ip}\\${x.name}`, t('Open File Explorer, paste this in the address bar and press Enter.')) + row('apple', 'macOS', `smb://${ip}/${enc}`, t('In Finder: Go, Connect to Server.')) + row('linux', 'Linux', `smb://${ip}/${enc}`, t('Paste this in the address bar of your file manager.')) : ''}
+      ${x.nfs ? row('linux', 'Linux (NFS)', `${ip}:${x.path}`, t('For servers and media players. NFS asks no password.')) : ''}</div>
+      ${x.smb && !(x.guest && x.guestWrite) ? `<p class="muted small" style="margin-bottom:0">${t('Log in with the name and password of a person in Orbit, or of the admin.')} ${t('Windows can use only one name at a time for a NAS. To use another name, first disconnect the old one: open Command Prompt and run')} <span class="copy mono" data-copy="net use &quot;\\\\${esc(ip)}\\${esc(x.name)}&quot; /delete">net use "\\\\${esc(ip)}\\${esc(x.name)}" /delete</span></p>` : ''}`,
+      foot: `<button class="btn primary" data-close>${t('Close')}</button>` });
   },
 
   async edit(x, path) {
-    if (!this.users) try { this.users = await api('users'); } catch (e) { this.users = []; }
+    if (!this.users) try { this.users = (await api('users')).filter(u => !u.admin); } catch (e) { this.users = []; }
     const isNew = !x;
-    x = x || { name: path ? path.split('/').pop() : '', path: path || '', smb: true, nfs: false, guest: false, guestWrite: false, readUsers: [], writeUsers: [], recycleBin: true, timeMachine: false, hidden: false, nfsNetwork: '*', nfsReadOnly: false, comment: '' };
-    const access = {};
-    this.users.forEach(u => access[u.name] = x.writeUsers.includes(u.name) ? 'write' : x.readUsers.includes(u.name) ? 'read' : 'none');
-    if (isNew) this.users.forEach(u => access[u.name] = 'write');
+    x = x || { name: path ? path.split('/').pop() : '', path: path || '', smb: true, nfs: false, guest: false, guestWrite: false, readUsers: [], writeUsers: this.users.map(u => u.name), recycleBin: true, timeMachine: false, hidden: false, nfsNetwork: '*', nfsReadOnly: false, comment: '' };
+    const mode0 = x.guest ? (x.guestWrite ? 'all' : 'read') : 'people';
     const m = modal({
-      title: isNew ? t('New share') : t('Edit share'), icon: 'share', size: 'lg',
-      body: `<div class="grid g2">${field(t('Name'), `<input type="text" id="shName" value="${esc(x.name)}">`, t('How the share is called on your computer'))}
+      title: isNew ? t('New shared folder') : t('Edit shared folder'), icon: 'share', size: 'lg',
+      body: `<div class="grid g2">${field(t('Name'), `<input type="text" id="shName" value="${esc(x.name)}">`)}
         ${field(t('Folder'), `<div class="input-row"><input type="text" id="shPath" value="${esc(x.path)}" placeholder="/mnt/data/files"><button class="btn" id="shPick"><i data-i="folder"></i></button></div>`)}</div>
-        <div class="tabs" style="margin-bottom:12px"><button class="on" data-tb="access">${t('Who has access')}</button><button data-tb="proto">${t('Computers')}</button><button data-tb="extra">${t('Extra')}</button></div>
-        <div data-pane="access">
-          ${sw('shGuest', t('Everyone in the network'), t('No password needed. Handy for media, not for private files.'), x.guest)}
-          <div id="shGW" style="padding-left:50px">${sw('shGuestW', t('Everyone may also change and delete files'), '', x.guestWrite)}</div>
-          <div id="shUsers">
-            <hr class="sep"><div class="row" style="margin-bottom:10px"><b>${t('Users')}</b><span class="spacer"></span><a href="#users" class="small">${t('Manage users')}</a></div>
-            ${this.users.length ? `<div class="user-chips">${this.users.map(u => `<div class="user-chip"><i data-i="user" style="width:15px"></i>${esc(u.name)}<select data-u="${esc(u.name)}"><option value="write">${t('Read & write')}</option><option value="read">${t('Read only')}</option><option value="none">${t('No access')}</option></select></div>`).join('')}</div>`
-              : `<div class="alert info"><i data-i="info"></i><div class="grow">${t('You have no users yet. Add a user so people can log in to this share.')}</div><button class="btn sm" id="shAddUser">${t('Add user')}</button></div>`}
-          </div>
-        </div>
-        <div data-pane="proto" hidden>
+        <div id="shAcc"><div class="sub-h">${t('Who may open it')}</div>
+          <select id="shMode"><option value="people">${t('Only people I choose')}</option><option value="read">${t('Everyone in the network may look, chosen people may change')}</option><option value="all">${t('Everyone in the network may look and change, no password')}</option></select>
+          <div id="shPeople"></div></div>
+        <details class="more"><summary>${t('More options')}</summary>
+          ${sw('shBin', t('Recycle bin'), t('Files deleted from your computer go to the Recycle bin page first, so you can put them back.'), x.recycleBin)}
+          ${sw('shTm', t('Time Machine'), t('Mac computers can back up to this share.'), x.timeMachine)}
+          ${sw('shHid', t('Hidden'), t('Not shown in the network list, open it by name.'), x.hidden)}
           ${sw('shSmb', 'SMB', t('For Windows, macOS and Linux. Use this in most cases.'), x.smb)}
-          ${FEAT.nfs ? sw('shNfs', 'NFS', t('For Linux and macOS, often used by servers and media players.'), x.nfs) : `<input type="checkbox" id="shNfs" hidden>`}
+          ${FEAT.nfs ? sw('shNfs', 'NFS', t('For Linux servers and media players. No password: every computer in the allowed network can open it.'), x.nfs) : `<input type="checkbox" id="shNfs" hidden ${x.nfs ? 'checked' : ''}>`}
           <div id="shNfsBox" class="grid g2" style="padding-left:50px">
             ${field(t('Allowed network'), `<input type="text" id="shNet" value="${esc(x.nfsNetwork || '*')}">`, t('* = everyone, or for example 192.168.1.0/24'))}
             <div>${sw('shNfsRo', t('Read only'), '', x.nfsReadOnly)}</div>
           </div>
-        </div>
-        <div data-pane="extra" hidden>
-          ${sw('shBin', t('Recycle bin'), t('Files deleted from your computer go to the Recycle bin page first, so you can put them back.'), x.recycleBin)}
-          ${sw('shTm', t('Time Machine'), t('Mac computers can back up to this share.'), x.timeMachine)}
-          ${sw('shHid', t('Hidden'), t('Not shown in the network list, open it by name.'), x.hidden)}
           ${field(t('Description'), `<input type="text" id="shCom" value="${esc(x.comment || '')}">`)}
-        </div>`,
-      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="shOk">${isNew ? t('Create share') : t('Save')}</button>`
+        </details>`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="shOk">${isNew ? t('Share folder') : t('Save')}</button>`
     });
-    m.$$('[data-u]').forEach(s => s.value = access[s.dataset.u]);
-    m.$$('[data-tb]').forEach(b => b.onclick = () => { m.$$('[data-tb]').forEach(x => x.classList.toggle('on', x === b)); m.$$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tb); });
-    const upd = () => {
-      m.$('#shGW').hidden = !m.$('#shGuest').checked;
-      m.$('#shUsers').style.opacity = m.$('#shGuest').checked && m.$('#shGuestW').checked ? .4 : 1;
-      m.$('#shNfsBox').hidden = !m.$('#shNfs').checked;
+    const acc = {}; this.users.forEach(u => acc[u.name] = accessOf(x, u.name));
+    const keep = () => m.$$('.seg[data-acc]').forEach(g => acc[g.dataset.acc] = g.dataset.val);
+    m.$('#shMode').value = mode0;
+    const people = () => {
+      const md = m.$('#shMode').value;
+      render(m.$('#shPeople'), md === 'all' ? '' : `<div class="people">${this.users.map(u => `<div class="row"><i data-i="user"></i><b>${esc(u.fullName || u.name)}</b><span class="spacer"></span>${accessSeg(u.name, acc[u.name] || 'none')}</div>`).join('')}
+        <div class="row"><i data-i="shield"></i><span class="muted">${esc(App.hello.user)} (${t('Admin')})</span><span class="spacer"></span><span class="muted small">${t('Always')}</span></div>
+        <button class="btn sm ghost" id="shAddUser"><i data-i="plus"></i>${t('Add a person')}</button></div>`);
+      wireSegs(m.el);
+      const au = m.$('#shAddUser');
+      if (au) au.onclick = () => { keep(); People.edit(null, null, async name => { const us = (await api('users')).filter(u => !u.admin); keep(); this.users = us; acc[name] = 'write'; people(); }); };
     };
-    ['#shGuest', '#shGuestW', '#shNfs'].forEach(s => m.$(s).onchange = upd); upd();
+    m.$('#shMode').onchange = () => { keep(); people(); }; people();
+    const upd = () => { m.$('#shNfsBox').hidden = !m.$('#shNfs').checked || !FEAT.nfs; m.$('#shAcc').hidden = !m.$('#shSmb').checked; };
+    ['#shNfs', '#shSmb'].forEach(s => m.$(s).onchange = upd); upd();
     let autoName = isNew && !x.name, autoPath = isNew && !x.path, base = '';
     // a new share gets a folder with its own name on the biggest storage, unless you pick one
     if (autoPath) (FEAT.disks ? api('pools').then(r => { const p = (r.pools || []).slice().sort((a, b) => b.avail - a.avail)[0]; if (p) base = p.mount || '/mnt/' + p.name; })
-      : api('volumes').then(r => { const v = (r.volumes || []).find(x => !x.root && x.writable); if (v) base = v.path; })).then(() => { if (base) m.$('#shPath').placeholder = base + '/' + t('name'); }).catch(() => { });
-    m.$('#shName').oninput = () => { autoName = false; const n = m.$('#shName').value.trim().replace(/[\\/:*?"<>|]/g, ''); if (autoPath && base) m.$('#shPath').value = n ? base + '/' + n : ''; };
+      : api('volumes').then(r => { const v = (r.volumes || []).find(x => !x.root && x.writable); if (v) base = v.path; })).then(() => { if (base) { m.$('#shPath').placeholder = base + '/' + t('name'); if (autoPath) m.$('#shName').oninput(); } }).catch(() => { });
+    m.$('#shName').oninput = () => { const n = m.$('#shName').value.trim().replace(/[\\/:*?"<>|]/g, ''); autoName = !n && isNew; if (autoPath && base) m.$('#shPath').value = n ? base + '/' + n : ''; };
     m.$('#shPath').oninput = () => autoPath = false;
     m.$('#shPick').onclick = () => pickFolder(m.$('#shPath').value || base, p => { autoPath = false; m.$('#shPath').value = p; if (autoName || !m.$('#shName').value) m.$('#shName').value = p.split('/').pop(); });
-    const au = m.$('#shAddUser'); if (au) au.onclick = () => { m.close(); location.hash = 'users'; };
     m.$('#shOk').onclick = () => busy(m.$('#shOk'), async () => {
-      const w = [], r = [];
-      m.$$('[data-u]').forEach(s => { if (s.value === 'write') w.push(s.dataset.u); else if (s.value === 'read') r.push(s.dataset.u); });
-      await api('shares', {
+      keep();
+      const md = m.$('#shMode').value, names = v => this.users.map(u => u.name).filter(u => acc[u] === v);
+      const r = await api('shares', {
         old: isNew ? '' : x.name, name: m.$('#shName').value.trim(), path: m.$('#shPath').value.trim(), comment: m.$('#shCom').value,
-        smb: m.$('#shSmb').checked, nfs: m.$('#shNfs').checked, guest: m.$('#shGuest').checked, guestWrite: m.$('#shGuestW').checked,
-        writeUsers: w, readUsers: r, recycleBin: m.$('#shBin').checked, timeMachine: m.$('#shTm').checked, hidden: m.$('#shHid').checked,
+        smb: m.$('#shSmb').checked, nfs: m.$('#shNfs').checked, guest: md !== 'people', guestWrite: md === 'all',
+        writeUsers: names('write'), readUsers: names('read'), recycleBin: m.$('#shBin').checked, timeMachine: m.$('#shTm').checked, hidden: m.$('#shHid').checked,
         nfsNetwork: m.$('#shNet').value.trim(), nfsReadOnly: m.$('#shNfsRo').checked
       });
-      m.close(); toast(isNew ? t('Share created') : t('Saved'));
+      m.close(); toast(isNew ? t('Folder is shared') : t('Saved'));
+      if (r && r.job) runJob(Promise.resolve(r.job), t('Done'));
       if (App.page === 'shares') App.reload(); else location.hash = 'shares';
     });
   },
@@ -122,45 +185,33 @@ Pages.shares = {
   }
 };
 
-Pages.users = {
-  async show(el) {
-    App.actions(`<button class="btn primary" id="aUser"><i data-i="plus"></i>${t('Add user')}</button>`);
-    let users, shares;
-    try { [users, shares] = await Promise.all([api('users'), api('shares')]); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
-    $('#aUser').onclick = () => this.edit(null);
-    const accessOf = u => shares.shares.filter(s => s.writeUsers.includes(u) || s.readUsers.includes(u) || (!s.guest && !s.writeUsers.length && !s.readUsers.length)).map(s => s.name);
-    render(el, `<p class="muted" style="margin-top:0">${t('Users can open shares from their computer with their name and password. They cannot log in to this page.')}</p>
-      ${users.length ? `<div class="card" style="padding:6px 20px">${users.map((u, i) => `<div class="list-item"><div class="ic"><i data-i="user"></i></div>
-        <div class="main"><b>${esc(u.fullName || u.name)}</b><small>${esc(u.name)}${accessOf(u.name).length ? ' · ' + t('access to') + ' ' + esc(accessOf(u.name).join(', ')) : ''}</small></div>
-        ${u.smb ? '' : `<span class="pill warn">${t('No password')}</span>`}
-        <button class="btn sm" data-e="${i}"><i data-i="edit"></i>${t('Edit')}</button><button class="icon-btn" data-d="${i}"><i data-i="trash"></i></button></div>`).join('')}</div>`
-      : emptyState('users', t('No users yet'), t('Add a user for every person who should open the shares, for example yourself and your family.'), `<button class="btn primary" id="eUser"><i data-i="plus"></i>${t('Add user')}</button>`)}
-      <div class="card mt"><h3><i data-i="key"></i>${t('Your admin account')}</h3><div class="row"><div class="muted grow" style="flex:1">${t('Logged in as')} <b>${esc(App.hello.user)}</b></div><button class="btn sm" id="pwBtn">${t('Change password')}</button></div></div>`);
-    const e = $('#eUser'); if (e) e.onclick = () => this.edit(null);
-    $$('[data-e]', el).forEach(b => b.onclick = () => this.edit(users[b.dataset.e]));
-    $$('[data-d]', el).forEach(b => b.onclick = async () => {
-      const u = users[b.dataset.d];
-      if (!(await confirmBox({ title: t('Delete user'), text: t('{name} can no longer open the shares. Files stay where they are.').replace('{name}', '<b>' + esc(u.name) + '</b>'), ok: t('Delete'), danger: true }))) return;
-      try { await api('users/delete', { name: u.name }); toast(t('User deleted')); App.reload(); } catch (err) { toast(err.message, 'bad'); }
-    });
-    $('#pwBtn').onclick = () => changeAdminPassword();
+// people who can open the shared folders (the list is on the Sharing page)
+const People = {
+  async remove(u) {
+    if (!(await confirmBox({ title: t('Delete user'), text: t('{name} can no longer open the shares. Files stay where they are.').replace('{name}', '<b>' + esc(u.name) + '</b>'), ok: t('Delete'), danger: true }))) return;
+    try { await api('users/delete', { name: u.name }); toast(t('User deleted')); App.reload(); } catch (err) { toast(err.message, 'bad'); }
   },
-  edit(u) {
-    const isNew = !u;
+  // shares: also choose the access here; done: called with the name instead of a reload
+  edit(u, shares, done) {
+    const isNew = !u, list = (shares || []).filter(s => s.smb && !(s.guest && s.guestWrite));
     const m = modal({
-      title: isNew ? t('Add user') : t('Edit user'), icon: 'user',
-      body: `${field(t('Username'), `<input type="text" id="uName" value="${esc(u ? u.name : '')}" ${isNew ? '' : 'readonly'} autocapitalize="off">`, isNew ? t('Lowercase letters and numbers, for example: anna') : '')}
-        ${field(t('Full name'), `<input type="text" id="uFull" value="${esc(u ? u.fullName : '')}">`, t('Optional'))}
-        ${field(isNew ? t('Password') : t('New password'), `<input type="password" id="uPw" autocomplete="new-password" placeholder="${isNew ? '' : t('leave empty to keep')}">`, t('At least 8 characters.'))}`,
-      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="uOk">${isNew ? t('Add user') : t('Save')}</button>`
+      title: isNew ? t('Add a person') : t('Edit {name}').replace('{name}', esc(u.fullName || u.name)), icon: 'user',
+      body: `<div class="grid g2">${field(t('Username'), `<input type="text" id="uName" value="${esc(u ? u.name : '')}" ${isNew ? '' : 'readonly'} autocapitalize="off" autocomplete="off">`, isNew ? t('Lowercase letters and numbers, for example: anna') : '')}
+        ${field(t('Full name'), `<input type="text" id="uFull" value="${esc(u ? u.fullName : '')}">`, t('Optional'))}</div>
+        ${field(isNew ? t('Password') : t('New password'), `<input type="password" id="uPw" autocomplete="new-password" placeholder="${isNew ? '' : t('leave empty to keep')}">`, t('At least 8 characters.'))}
+        ${list.length ? `<div class="sub-h">${t('Shared folders')}</div><div class="people">${list.map(s => `<div class="row"><i data-i="folder"></i><b>${esc(s.name)}</b>${s.guest ? `<span class="pill">${t('Everyone can read')}</span>` : ''}<span class="spacer"></span>${accessSeg(s.name, isNew ? 'none' : accessOf(s, u.name))}</div>`).join('')}</div>` : ''}`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="uOk">${isNew ? t('Add') : t('Save')}</button>`
     });
+    wireSegs(m.el);
     m.$('#uOk').onclick = () => busy(m.$('#uOk'), async () => {
-      await api('users', { name: m.$('#uName').value.trim(), fullName: m.$('#uFull').value.trim(), password: m.$('#uPw').value, new: isNew });
-      m.close(); toast(isNew ? t('User added') : t('Saved')); App.reload();
+      const access = {}, name = m.$('#uName').value.trim();
+      m.$$('.seg[data-acc]').forEach(g => access[g.dataset.acc] = g.dataset.val);
+      await api('users', { name, fullName: m.$('#uFull').value.trim(), password: m.$('#uPw').value, new: isNew, access });
+      m.close(); toast(isNew ? t('User added') : t('Saved'));
+      if (done) done(name); else App.reload();
     });
   }
 };
-
 function changeAdminPassword() {
   const m = modal({
     title: t('Change password'), icon: 'key',

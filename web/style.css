@@ -511,3 +511,30 @@ body:has(#drawer:not([hidden])) .upload-card { right: 472px; }
 /* grid parts may shrink (long rows inside them scroll or wrap instead of pushing the page wider) */
 .grid > * { min-width: 0; }
 #ppDays { flex-wrap: wrap; overflow: visible; margin-bottom: 8px; }
+
+/* ---------- sharing: everything on one page ---------- */
+.card.tight { padding: 8px 18px 10px; }
+.card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; border-bottom: 1px solid var(--line); }
+.card-h h3 { margin: 0; }
+.list-item.click { cursor: pointer; }
+.list-item.click:hover .main b { color: var(--acc2); }
+.list-item .main b .pill { font-size: 11px; padding: 1px 7px; margin-left: 4px; vertical-align: 1px; }
+.btn.warn { color: var(--warn); border-color: rgba(251,191,36,.3); }
+.seg.sm { padding: 2px; border-radius: 9px; }
+.seg.sm button { padding: 4px 10px; font-size: 12.5px; }
+.seg.sm button.on { background: var(--acc-bg); color: var(--acc2); }
+.sub-h { font-weight: 600; margin: 14px 0 8px; }
+.people { margin-top: 10px; border: 1px solid var(--line2); border-radius: 12px; padding: 4px 12px; background: var(--bg2); }
+.people .row { min-height: 44px; border-bottom: 1px solid var(--line); }
+.people .row:last-child { border-bottom: 0; }
+.people .row i { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.people .row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.people > .btn { margin: 6px 0; }
+.people .btn i { color: inherit; }
+details.more { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+details.more summary { cursor: pointer; color: var(--muted); font-weight: 550; }
+details.more[open] summary { margin-bottom: 12px; }
+.conn { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.conn .row i { width: 16px; height: 16px; }
+.conn .copy { font-size: 14px; color: var(--acc2); }
+@media (max-width: 640px) { .hide-s { display: none; } .people .row { flex-wrap: wrap; padding: 6px 0; } }

@@ -1,0 +1,17 @@
+Template: orbit/title
+Type: title
+Description: Install Orbit
+
+Template: orbit/disk
+Type: select
+Choices-C: ${CHOICES_C}
+Choices: ${CHOICES}
+Description: Install Orbit on this disk:
+ Everything on the disk you pick is erased. A small SSD is perfect for Orbit.
+ .
+ Your other disks stay as they are. You turn them into storage later, in Orbit.
+
+Template: orbit/nodisk
+Type: error
+Description: No disk found
+ Orbit could not find a disk to install on. Connect a disk and start the installer again.

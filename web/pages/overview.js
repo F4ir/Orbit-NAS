@@ -90,7 +90,7 @@ Pages.overview = {
   // "Get started": the first steps for a new NAS, with a button for each
   async start(o) {
     const box = $('#ovStart'); if (!box || App.hello.tourDone) return;
-    const [users, shares, apps, tf] = await Promise.all([api('users').catch(() => []), api('shares').catch(() => []), api('apps').catch(() => []), api('account/2fa').catch(() => ({}))]);
+    const [users, shares, apps, tf] = await Promise.all([api('users').then(u => u.filter(x => !x.admin)).catch(() => []), api('shares').catch(() => []), api('apps').catch(() => []), api('account/2fa').catch(() => ({}))]);
     if (!box.isConnected) return;
     const nShares = (Array.isArray(shares) ? shares : shares.shares || []).length;
     const storage = FEAT.disks ? o.pools.length > 0 || (o.mounts || []).length > 0 : (o.volumes || []).some(v => !v.root);

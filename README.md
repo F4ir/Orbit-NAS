@@ -27,8 +27,10 @@ The menu has seven parts. Each part has its pages as tabs at the top.
 - Disk health (SMART), health tests, replacing a broken disk, and a data check that finds and repairs errors.
 - Datasets with size limits and compression, and snapshots: by hand or automatic every hour, day or week. Go back to an older snapshot with one click.
 
-**Sharing**: Shared folders, Users, Share links
-- SMB for Windows, macOS and Linux, NFS for Linux and media players. Per user read or write access, guest folders, a recycle bin and Time Machine for Macs. Your NAS shows up in Windows Explorer and the macOS Finder by itself.
+**Sharing**: shared folders, people and share links on one page
+- SMB for Windows, macOS and Linux, NFS for Linux and media players. Choose per person: none, read or change. Guest folders, a recycle bin and Time Machine for Macs. Your NAS shows up in Windows Explorer and the macOS Finder by itself.
+- The admin can open every shared folder with the same name and password as the web page.
+- Orbit sets the rights on the disk, also for folders that already exist, for files you upload on the web page and for files that apps make. If something is wrong you see a *Fix rights* button.
 - Share links: anyone with the link can download a file, without an account. Also from outside your home with a free Cloudflare tunnel, so you do not have to open ports and only the share links can be reached.
 
 **Files**: Files, Recycle bin, Space used, Double files
@@ -60,8 +62,8 @@ Pick what fits you. All of them end the same way: open the address on the screen
 
 1. Download the [Orbit installer ISO](https://github.com/F4ir/Orbit-NAS/releases/download/installer/orbit-installer-amd64.iso) (about 1 GB). It is always the same file: during the install it takes the newest Orbit version by itself.
 2. Put it on a USB stick with [balenaEtcher](https://etcher.balena.io) or [Rufus](https://rufus.ie).
-3. Start the PC from the stick. The installer starts by itself.
-4. Pick the disk for the system (a small SSD is perfect), confirm, and set a console password.
+3. Start the PC from the stick. The Orbit installer starts by itself.
+4. Pick the disk for the system (a small SSD is perfect) and confirm that it may be erased. That is all.
 5. After the restart Orbit installs itself (10 to 30 minutes, the PC needs internet). It always takes the newest Orbit version. The screen then shows the address to open.
 
 The installer only erases the disk you pick. Keep your data disks for the pools you make later in Orbit.
@@ -96,7 +98,9 @@ Orbit checks for a new version every few hours (or press *Check now* in *System 
 
 ## Forgot your password?
 
-Log in on the NAS itself (screen and keyboard, or SSH) and run:
+Installed with the USB stick? Connect a screen and keyboard to the NAS and choose *Reset the admin password* on the Orbit screen.
+
+Otherwise log in on the NAS (screen and keyboard, or SSH) and run:
 
 ```
 sudo nasos reset-admin

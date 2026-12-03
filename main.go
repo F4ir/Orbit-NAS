@@ -16,7 +16,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.7.1"
+	Version = "0.8.0"
 	dataDir = "/var/lib/nasos"
 )
 
@@ -43,9 +43,13 @@ func main() {
 		return
 	case "reset-admin":
 		loadState()
+		for _, a := range readState().Admins {
+			adminSMBRemove(a)
+		}
 		if err := withState(func(s *State) error { s.Admins = nil; return nil }); err != nil {
 			log.Fatal(err)
 		}
+		applyShares()
 		os.Remove(sessPath())
 		// the running service keeps the state in memory: restart it
 		exec.Command("systemctl", "try-restart", "nasos").Run()
@@ -98,6 +102,9 @@ func main() {
 	go snapshotLoop()
 	go updateLoop()
 	go appUpdateLoop()
+	if !*dev {
+		go migrateShares()
+	}
 	go recycleLoop()
 	go powerPlanLoop()
 	if *dev && os.Getenv("ORBIT_FILES_ROOT") != "" {

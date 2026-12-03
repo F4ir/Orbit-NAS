@@ -214,18 +214,20 @@ Pages.power = {
     const loadUp = async refresh => {
       try {
         const u = await api('system/updates' + (refresh ? '?refresh=1' : ''));
+        if (!el.isConnected) return; // you went to another page meanwhile
         render($('#upBody'), `${u.reboot ? `<div class="alert warn"><i data-i="restart"></i><div>${t('Restart needed to finish an update.')}</div></div>` : ''}
           ${u.packages && u.packages.length ? `<p style="margin-top:0"><b>${u.packages.length}</b> ${t(u.packages.length === 1 ? 'update available' : 'updates available')}</p>
             <div class="small muted" style="max-height:160px;overflow:auto;margin-bottom:12px">${u.packages.map(p => `<div>${esc(p.Name)} <span class="dim">${esc(p.From)} → ${esc(p.To)}</span></div>`).join('')}</div>
             <button class="btn primary" id="upRun"><i data-i="download"></i>${t('Install updates')}</button>`
             : `<div class="row"><i data-i="check" class="ok-t"></i>${t('Your system is up to date.')}</div>`}`);
         const b = $('#upRun'); if (b) b.onclick = () => busy(b, async () => { if (await runJob(api('system/updates', {}), t('Updates installed'))) loadUp(false); });
-      } catch (e) { $('#upBody').textContent = e.message; }
+      } catch (e) { if (el.isConnected) $('#upBody').textContent = e.message; }
     };
     $('#upCheck').onclick = () => busy($('#upCheck'), () => loadUp(true));
     const loadSelf = async check => {
       try {
         const u = await api('self/update' + (check ? '?check=1' : ''));
+        if (!el.isConnected) return;
         const notes = LANG === 'nl' && u.notesNL ? u.notesNL : u.notes;
         render($('#selfBody'), u.newer ? `<div class="alert good"><i data-i="sparkle"></i><div class="grow"><b>${BRAND} ${esc(u.latest)} ${t('is available')}</b><div class="small muted">${t('You have')} ${esc(u.current)}</div>${notes ? `<div class="small" style="margin-top:6px;white-space:pre-line">${esc(notes)}</div>` : ''}</div></div>
             <button class="btn primary" id="selfRun"><i data-i="download"></i>${t('Install')} ${esc(u.latest)}</button>
@@ -240,7 +242,7 @@ Pages.power = {
           const want = u.latest.replace(/^v/, '');
           const wait = setInterval(async () => { try { const h = await api('hello', undefined, { noAuth: true }); if (h.version === want) { clearInterval(wait); location.reload(); } } catch (e) { } }, 2000);
         });
-      } catch (e) { $('#selfBody').textContent = e.message; }
+      } catch (e) { if (el.isConnected) $('#selfBody').textContent = e.message; }
     };
     $('#selfCheck').onclick = () => busy($('#selfCheck'), () => loadSelf(true));
     loadSelf(false);

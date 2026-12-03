@@ -78,6 +78,7 @@ func giveToShares(p string, dir bool) {
 	} else {
 		os.Chmod(p, 0664)
 	}
+	giveRights(p)
 }
 
 func apiFilesList(w http.ResponseWriter, r *http.Request) {
@@ -377,6 +378,7 @@ func apiFilesMove(w http.ResponseWriter, r *http.Request) {
 			d := filepath.Join(dest, filepath.Base(s))
 			j.line(s + " -> " + d)
 			if !req.Copy && os.Rename(s, d) == nil {
+				moveRights(d)
 				continue
 			}
 			if err := copyTree(s, d); err != nil {

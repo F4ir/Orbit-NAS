@@ -8,8 +8,7 @@ const SEARCH_WORDS = [
   ['storage', ['pool', 'disk', 'raid', 'zfs', 'smart', 'temperature', 'mirror', 'scrub']],
   ['snapshots', ['snapshot', 'back in time', 'ransomware']],
   ['recycle', ['deleted', 'trash', 'restore', 'recycle']],
-  ['links', ['share link', 'internet', 'tunnel']],
-  ['users', ['user', 'account', 'access']],
+  ['shares', ['shared folder', 'share link', 'internet', 'tunnel', 'user', 'people', 'account', 'access', 'rights', 'smb', 'nfs', 'time machine']],
 ];
 
 const Search = {

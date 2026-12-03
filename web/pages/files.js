@@ -260,22 +260,3 @@ Pages.files = {
     });
   },
 };
-
-Pages.links = {
-  async show(el) {
-    App.actions(`<button class="btn" id="lkNet"><i data-i="globe"></i>${t('Internet')}</button>`);
-    const F = Pages.files, again = () => { if (App.page === 'links') App.reload(); };
-    $('#lkNet').onclick = () => F.netSettings(again);
-    let ls = [];
-    try { ls = await api('files/links'); } catch (e) { }
-    const o = await F.online();
-    render(el, `${F.netNote(o, true).replace(' mt"', '"')}
-      <div class="card mt">${ls.length ? ls.map((l, i) => `<div class="list-item"><div class="ic"><i data-i="${l.path.endsWith('/') ? 'folder' : 'external'}"></i></div><div class="main"><b>${esc(l.path.split('/').pop())}</b><small class="dim">${esc(l.path)}</small><small class="copy mono" data-copy="${esc(F.linkFor(o, l.token))}">${esc(F.linkFor(o, l.token).split('/s/')[0])}/s/${esc(l.token.slice(0, 10))}…</small><small>${l.expires ? t('Valid until') + ' ' + fmtDate(l.expires) : t('Always valid')}</small></div>
-        <button class="btn sm" data-c="${i}"><i data-i="copy"></i>${t('Copy')}</button><button class="icon-btn" data-x="${i}" title="${t('Delete')}"><i data-i="trash"></i></button></div>`).join('')
-        : emptyState('external', t('No share links'), t('Make one with the menu of a file or folder.'), `<a class="btn" href="#files"><i data-i="folder"></i>${t('Files')}</a>`)}</div>`);
-    $$('[data-copy]', el).forEach(c => c.onclick = () => copyText(c.dataset.copy));
-    $$('[data-c]', el).forEach(b => b.onclick = () => copyText(F.linkFor(o, ls[b.dataset.c].token)));
-    $$('[data-x]', el).forEach(b => b.onclick = () => busy(b, async () => { await api('files/links/delete', { token: ls[b.dataset.x].token }); toast(t('Deleted')); App.reload(); }));
-    const nb = $('[data-net]', el); if (nb) nb.onclick = () => F.netSettings(again);
-  },
-};

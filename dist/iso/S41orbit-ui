@@ -1,0 +1,9 @@
+#!/bin/sh
+# Start the Orbit installer screen (see ui/). It draws over the Debian installer.
+modprobe -q evdev 2>/dev/null || true
+mkdir -p /tmp/orbit
+if command -v setsid >/dev/null 2>&1; then
+	setsid /usr/bin/orbit-ui </dev/null >/tmp/orbit/ui.log 2>&1 &
+else
+	/usr/bin/orbit-ui </dev/null >/tmp/orbit/ui.log 2>&1 &
+fi

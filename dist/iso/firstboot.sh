@@ -12,23 +12,16 @@ if [ -n "$U" ] && [ -n "$S" ] && curl -fsSL -o /root/nasos.new "$U" && echo "$S 
   BIN=/root/nasos.new
 fi
 echo "installing $($BIN version 2>/dev/null)" > "$LOG"
+rm -f /var/lib/orbit-install-failed
 if bash /opt/orbit-setup/install.sh "$BIN" >> "$LOG" 2>&1; then
   touch /var/lib/orbit-installed
   systemctl disable orbit-firstboot.service
   cat > /etc/issue <<'I'
 
-  Orbit NAS is ready.
-  Open  http://\4  in your browser to set it up.
-
-  Forgot your admin password? Log in here and run: sudo nasos reset-admin
+  Orbit NAS is ready. Open  http://\4  in your browser.
+  The Orbit screen with more options is on the first screen (Alt+F1).
 
 I
 else
-  cat > /etc/issue <<'I'
-
-  Orbit could not be installed. Is the network cable connected?
-  Log in and look at /var/log/orbit-install.log, or restart to try again.
-
-I
+  touch /var/lib/orbit-install-failed
 fi
-systemctl restart getty@tty1 2>/dev/null || true

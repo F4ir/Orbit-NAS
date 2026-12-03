@@ -4,7 +4,7 @@
 const SECTIONS = [
   { id: 'overview', icon: 'home', label: 'Overview', tabs: [['overview', 'Overview']] },
   { id: 'storage', icon: 'pool', label: 'Storage', tabs: [['storage', 'Pools'], ['disks', 'Disks', 'disks'], ['datasets', 'Datasets', 'zfs'], ['snapshots', 'Snapshots', 'zfs']] },
-  { id: 'sharing', icon: 'share', label: 'Sharing', tabs: [['shares', 'Shared folders'], ['users', 'Users'], ['links', 'Share links']] },
+  { id: 'sharing', icon: 'share', label: 'Sharing', tabs: [['shares', 'Sharing']] },
   { id: 'filesx', icon: 'folder', label: 'Files', tabs: [['files', 'Files'], ['recycle', 'Recycle bin'], ['cleanup', 'Space used'], ['dups', 'Double files']] },
   { id: 'appsx', icon: 'box', label: 'Apps', tabs: [['apps', 'My apps'], ['store', 'App store'], ['containers', 'Containers']] },
   { id: 'vms', icon: 'monitor', label: 'Virtual machines', tabs: [['vms', 'Virtual machines', 'vms']], need: 'vms' },
@@ -145,7 +145,8 @@ const App = {
   },
 
   route() {
-    const id = (location.hash || '#overview').slice(1).split('/')[0] || 'overview';
+    let id = (location.hash || '#overview').slice(1).split('/')[0] || 'overview';
+    if (id === 'users' || id === 'links') id = 'shares'; // old addresses, all on one page now
     const page = Pages[id] ? id : 'overview';
     const sec = sectionOf(page);
     $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.sec === sec.id));

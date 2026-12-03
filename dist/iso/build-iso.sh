@@ -17,18 +17,21 @@ chmod -R u+w "$WORK/iso"
 echo "== adding Orbit $VERSION"
 mkdir -p "$WORK/iso/orbit"
 install -m755 "$BIN" "$WORK/iso/orbit/nasos"
-install -m755 "$HERE/../install.sh" "$HERE/late.sh" "$HERE/firstboot.sh" "$WORK/iso/orbit/"
+install -m755 "$HERE/../install.sh" "$HERE/late.sh" "$HERE/firstboot.sh" "$HERE/orbit-disk.sh" "$HERE/orbit-console.sh" "$WORK/iso/orbit/"
+cp "$HERE/orbit.templates" "$WORK/iso/orbit/"
 cp "$HERE/preseed.cfg" "$WORK/iso/orbit/preseed.cfg"
 cp "$HERE/splash.png" "$WORK/iso/isolinux/splash.png"
-# Orbit look for the graphical installer: an extra cpio layer on top of Debian's
-# initrd (the kernel reads them in order, so our files replace Debian's banner and colours)
+# The Orbit installer screen: an extra cpio layer on top of Debian's initrd (the kernel
+# reads them in order). orbit-ui draws on the screen from the first second, the Debian
+# installer runs out of sight behind it and only asks questions through orbit-ui.
 OV="$WORK/overlay"
-mkdir -p "$OV/usr/share/graphics" "$OV/etc/gtk-2.0"
-(cd "$WORK" && zcat iso/install.amd/gtk/initrd.gz | cpio -id --quiet etc/gtk-2.0/gtkrc 2>/dev/null && cp etc/gtk-2.0/gtkrc "$OV/etc/gtk-2.0/gtkrc")
-cat "$HERE/gtkrc-orbit" >> "$OV/etc/gtk-2.0/gtkrc"
-cp "$HERE/banner.png" "$OV/usr/share/graphics/logo_debian.png"
-cp "$HERE/banner.png" "$OV/usr/share/graphics/logo_debian_dark.png"
-(cd "$OV" && find . -mindepth 1 | sed 's#^\./##' | cpio -o -H newc --quiet -R 0:0 | gzip -9) >> "$WORK/iso/install.amd/gtk/initrd.gz"
+mkdir -p "$OV/usr/bin" "$OV/usr/lib/debian-installer-startup.d" "$OV/usr/lib/debian-installer.d" "$OV/usr/lib/finish-install.d"
+(cd "$HERE/ui" && CGO_ENABLED=0 GOFLAGS=-mod=mod go build -trimpath -ldflags "-s -w" -o "$OV/usr/bin/orbit-ui" .)
+install -m755 "$HERE/S41orbit-ui" "$OV/usr/lib/debian-installer-startup.d/S41orbit-ui"
+install -m644 "$HERE/S66orbit-colors" "$OV/usr/lib/debian-installer.d/S66orbit-colors"
+# near the very end of the install (before the disks are unmounted): "Orbit is installed"
+install -m755 "$HERE/orbit-finish.sh" "$OV/usr/lib/finish-install.d/93orbit-done"
+(cd "$OV" && find . -mindepth 1 | sed 's#^\./##' | cpio -o -H newc --quiet -R 0:0 | gzip -9) >> "$WORK/iso/install.amd/initrd.gz"
 
 PRI=high
 if [ "${TEST:-}" = 1 ]; then
@@ -55,12 +58,7 @@ set timeout=0
 set default=0
 menuentry --hotkey=o 'Install Orbit NAS' {{
     set background_color=black
-    linux    /install.amd/vmlinuz vga=788 {args} --- quiet
-    initrd   /install.amd/gtk/initrd.gz
-}}
-menuentry 'Install Orbit NAS (text mode)' {{
-    set background_color=black
-    linux    /install.amd/vmlinuz vga=788 {args} --- quiet
+    linux    /install.amd/vmlinuz vga=791 {args} --- quiet
     initrd   /install.amd/initrd.gz
 }}
 """
@@ -81,7 +79,7 @@ prompt 0
 timeout 0
 label orbit
 	kernel /install.amd/vmlinuz
-	append vga=788 initrd=/install.amd/gtk/initrd.gz $ARGS --- quiet
+	append vga=791 initrd=/install.amd/initrd.gz $ARGS --- quiet
 CFG
 
 # checksums the installer may verify

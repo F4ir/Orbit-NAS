@@ -29,6 +29,7 @@ func apiShares(w http.ResponseWriter, r *http.Request) {
 	type out struct {
 		Share
 		Exists bool  `json:"exists"`
+		Rights bool  `json:"rights"`
 		Used   int64 `json:"used"`
 	}
 	var res []out
@@ -41,7 +42,7 @@ func apiShares(w http.ResponseWriter, r *http.Request) {
 		if x.WriteUsers == nil {
 			x.WriteUsers = []string{}
 		}
-		o := out{Share: x, Exists: err == nil}
+		o := out{Share: x, Exists: err == nil, Rights: rightsOK(sh, x)}
 		for _, d := range ds {
 			if d.Mount == x.Path {
 				o.Used = d.Used
@@ -83,16 +84,17 @@ func apiShareSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "the folder must be on a pool or disk (under /mnt)")
 		return
 	}
+	newDir := false
 	if st, err := os.Stat(sh.Path); err != nil {
 		if !onDataDisk(sh.Path) {
 			fail(w, 400, "this folder would be on the system disk, is the pool connected?")
 			return
 		}
-		if err := os.MkdirAll(sh.Path, 0777); err != nil {
+		if err := os.MkdirAll(sh.Path, 0775); err != nil {
 			fail(w, 400, "cannot create folder: "+err.Error())
 			return
 		}
-		os.Chmod(sh.Path, 0777)
+		newDir = true
 	} else if !st.IsDir() {
 		fail(w, 400, "path is not a folder")
 		return
@@ -142,6 +144,13 @@ func apiShareSave(w http.ResponseWriter, r *http.Request) {
 	if !sh.Guest {
 		sh.GuestWrite = false
 	}
+	var before *Share
+	for _, x := range readState().Shares {
+		if x.Name == req.Old {
+			b := x
+			before = &b
+		}
+	}
 	err := withState(func(s *State) error {
 		for i, x := range s.Shares {
 			if strings.EqualFold(x.Name, sh.Name) && !strings.EqualFold(x.Name, req.Old) {
@@ -167,6 +176,19 @@ func apiShareSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := applyShares(); err != nil {
 		fail(w, 500, err.Error())
+		return
+	}
+	if newDir {
+		giveToShares(sh.Path, true)
+	}
+	// the rights on the disk only change with the folder or the kind of access
+	if before == nil || before.Path != sh.Path || strings.Join(shareACL([]Share{*before}, before.Path), ",") != strings.Join(shareACL([]Share{sh}, sh.Path), ",") || !rightsOK(readState().Shares, sh) {
+		j, err := rightsFor(sh)
+		if err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		ok(w, map[string]any{"job": j})
 		return
 	}
 	ok(w, nil)
@@ -220,6 +242,12 @@ func apiShareSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func smbConf(s State) string {
+	admins := []string{}
+	for _, a := range s.Admins {
+		if a.SMB != "" && a.SMB != smbOff {
+			admins = append(admins, a.User)
+		}
+	}
 	host := strings.ToUpper(hostname())
 	if len(host) > 15 {
 		host = host[:15]
@@ -281,20 +309,21 @@ func smbConf(s State) string {
 		}
 		switch {
 		case sh.Guest && sh.GuestWrite:
-			b.WriteString("   guest ok = yes\n   read only = no\n   force user = nobody\n   force group = nogroup\n   create mask = 0666\n   directory mask = 0777\n")
+			b.WriteString("   guest ok = yes\n   read only = no\n   force user = nobody\n   force group = " + nasGroup + "\n   create mask = 0666\n   force create mode = 0666\n   directory mask = 2777\n   force directory mode = 2777\n")
 		default:
 			b.WriteString("   read only = yes\n")
 			if sh.Guest {
 				b.WriteString("   guest ok = yes\n")
 			} else {
-				all := append(append([]string{}, sh.WriteUsers...), sh.ReadUsers...)
+				all := append(append(append([]string{}, sh.WriteUsers...), sh.ReadUsers...), admins...)
 				if len(all) == 0 {
-					all = []string{"@" + nasGroup}
+					b.WriteString("   available = no\n") // nobody has access
+				} else {
+					fmt.Fprintf(&b, "   valid users = %s\n", strings.Join(all, " "))
 				}
-				fmt.Fprintf(&b, "   valid users = %s\n", strings.Join(all, " "))
 			}
-			if len(sh.WriteUsers) > 0 {
-				fmt.Fprintf(&b, "   write list = %s\n", strings.Join(sh.WriteUsers, " "))
+			if w := append(append([]string{}, sh.WriteUsers...), admins...); len(w) > 0 {
+				fmt.Fprintf(&b, "   write list = %s\n", strings.Join(w, " "))
 			}
 			b.WriteString("   force group = " + nasGroup + "\n   create mask = 0664\n   force create mode = 0664\n   directory mask = 2775\n   force directory mode = 2775\n")
 		}
@@ -394,6 +423,7 @@ type NasUser struct {
 	UID      string `json:"uid"`
 	FullName string `json:"fullName"`
 	SMB      bool   `json:"smb"`
+	Admin    bool   `json:"admin"` // the account of this web page
 }
 
 func ensureGroup() {
@@ -422,8 +452,11 @@ func nasUsers() []NasUser {
 			continue
 		}
 		if f[3] == g.Gid || inGroup(f[0], g.Name) {
+			if f[0] == "nobody" {
+				continue
+			}
 			full := strings.SplitN(f[4], ",", 2)[0]
-			out = append(out, NasUser{Name: f[0], UID: f[2], FullName: full, SMB: smb[f[0]]})
+			out = append(out, NasUser{Name: f[0], UID: f[2], FullName: full, SMB: smb[f[0]], Admin: isAdminName(f[0])})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -455,6 +488,8 @@ func apiUserSave(w http.ResponseWriter, r *http.Request) {
 		FullName string `json:"fullName"`
 		Password string `json:"password"`
 		New      bool   `json:"new"`
+		// access per share: write, read or none (only the shares that change)
+		Access map[string]string `json:"access"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -469,6 +504,10 @@ func apiUserSave(w http.ResponseWriter, r *http.Request) {
 		}
 		return r
 	}, req.FullName)
+	if isAdminName(req.Name) {
+		fail(w, 400, "this is the name of the admin account")
+		return
+	}
 	ensureGroup()
 	exists := false
 	if _, err := user.Lookup(req.Name); err == nil {
@@ -499,11 +538,33 @@ func apiUserSave(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, err.Error())
 			return
 		}
-		if o, err := runIn(20*time.Second, req.Password+"\n"+req.Password+"\n", "smbpasswd", "-a", "-s", req.Name); err != nil {
-			fail(w, 400, "smbpasswd: "+o)
+		if err := setSMBPassword(req.Name, req.Password); err != nil {
+			fail(w, 400, err.Error())
 			return
 		}
-		run(10*time.Second, "smbpasswd", "-e", req.Name)
+	}
+	if len(req.Access) > 0 {
+		withState(func(s *State) error {
+			for i := range s.Shares {
+				x := &s.Shares[i]
+				mode, set := req.Access[x.Name]
+				if !set {
+					continue
+				}
+				x.ReadUsers, x.WriteUsers = without(x.ReadUsers, req.Name), without(x.WriteUsers, req.Name)
+				switch mode {
+				case "write":
+					x.WriteUsers = append(x.WriteUsers, req.Name)
+				case "read":
+					x.ReadUsers = append(x.ReadUsers, req.Name)
+				}
+			}
+			return nil
+		})
+		if err := applyShares(); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
 	}
 	ok(w, nil)
 }
@@ -522,7 +583,7 @@ func apiUserDelete(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if !inNas(req.Name) {
+	if !inNas(req.Name) || isAdminName(req.Name) {
 		fail(w, 400, "unknown user")
 		return
 	}

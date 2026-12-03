@@ -1,0 +1,3 @@
+# Dark colours for the Debian installer text screen (F3 in the Orbit installer),
+# closer to Orbit than the standard blue.
+export FRONTEND_BACKGROUND=dark

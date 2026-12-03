@@ -204,6 +204,7 @@ func apiSetup(w http.ResponseWriter, r *http.Request) {
 	} else {
 		go applyShares()
 	}
+	go adminSMBOn(req.User, req.Password)
 	newSession(w, r, req.User)
 	ok(w, nil)
 }
@@ -235,6 +236,7 @@ func apiLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	adminSMBLogin(req.User, req.Password)
 	newSession(w, r, req.User)
 	ok(w, nil)
 }
@@ -274,5 +276,11 @@ func apiChangeAdminPassword(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+	if a, _ := adminOf(user); a.SMB != smbOff {
+		if err := adminSMBOn(user, req.New); err != nil && a.SMB != "" {
+			fail(w, 500, err.Error())
+			return
+		}
+	}
 	ok(w, nil)
 }
