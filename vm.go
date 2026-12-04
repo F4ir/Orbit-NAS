@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -53,6 +54,39 @@ func virtInstalled() bool {
 func virsh(args ...string) (string, error) {
 	return run(60*time.Second, "virsh", append([]string{"-c", "qemu:///system"}, args...)...)
 }
+
+// vmNetOn turns on the shared network of the VMs, also when libvirt was there before Orbit.
+func vmNetOn() {
+	virsh("net-autostart", "default")
+	virsh("net-start", "default")
+}
+
+// plainVM: the errors of libvirt that people run into, in plain words.
+func plainVM(o string) string {
+	for _, t := range vmTexts {
+		if strings.Contains(o, t[0]) {
+			return t[1]
+		}
+	}
+	return plainZFS(lastLines(o, 2))
+}
+
+var vmTexts = [][2]string{
+	{"domain is not running", "the VM is off"},
+	{"already active", "the VM is already on"},
+	{"domain is already running", "the VM is already on"},
+	{"annot allocate memory", "there is not enough free memory for this VM"},
+	{"annot set up guest memory", "there is not enough free memory for this VM"},
+	{"dataset does not exist", "this snapshot does not exist anymore"},
+}
+
+// tooBig: more memory than the NAS has.
+func tooBig(memGB int) bool {
+	total, _ := readMem()
+	return total > 0 && uint64(memGB)<<30 > total
+}
+
+var vmCreating sync.Map
 
 func listVMs() []VM {
 	out := []VM{}
@@ -172,8 +206,7 @@ func apiVMEnable(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		j.exec("systemctl", "enable", "--now", "libvirtd")
-		run(20*time.Second, "virsh", "-c", "qemu:///system", "net-autostart", "default")
-		run(20*time.Second, "virsh", "-c", "qemu:///system", "net-start", "default")
+		vmNetOn()
 		return nil
 	})
 	ok(w, j)
@@ -215,7 +248,15 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "check processors, memory and disk size")
 		return
 	}
+	if tooBig(req.MemGB) {
+		fail(w, 400, "the NAS does not have that much memory")
+		return
+	}
 	folder := filepath.Clean(req.Folder)
+	if mountGone(folder) {
+		fail(w, 400, errPoolGone.Error())
+		return
+	}
 	if !strings.HasPrefix(folder, "/mnt/") || hasCtl(folder) || strings.Contains(folder, ",") {
 		fail(w, 400, "the folder must be on a pool or disk (under /mnt)")
 		return
@@ -285,7 +326,16 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 	if !req.Start {
 		args = append(args, "--noreboot")
 	}
+	low := strings.ToLower(req.Name)
+	if _, busy := vmCreating.LoadOrStore(low, true); busy {
+		fail(w, 400, "a VM with this name exists")
+		return
+	}
 	j := startJob("Create VM "+req.Name, func(j *Job) error {
+		defer vmCreating.Delete(low)
+		if strings.HasPrefix(netArg, "network=default") {
+			vmNetOn()
+		}
 		makeVMDir(dir) // own ZFS dataset when on a pool, so the VM can have snapshots
 		if err := j.exec("virt-install", args...); err != nil {
 			return err
@@ -319,6 +369,10 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 	switch req.Action {
 	case "start":
 		o, err = virsh("start", req.Name)
+		if err != nil && strings.Contains(o, "network 'default' is not active") {
+			vmNetOn()
+			o, err = virsh("start", req.Name)
+		}
 	case "shutdown":
 		o, err = virsh("shutdown", req.Name)
 	case "poweroff":
@@ -332,6 +386,10 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 	case "edit": // only while the VM is off
 		if req.CPUs < 1 || req.MemGB < 1 {
 			fail(w, 400, "check processors and memory")
+			return
+		}
+		if tooBig(req.MemGB) {
+			fail(w, 400, "the NAS does not have that much memory")
 			return
 		}
 		mem := strconv.Itoa(req.MemGB*1024*1024) + "KiB"
@@ -391,7 +449,7 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, 400, lastLines(o, 2))
+		fail(w, 400, plainVM(o))
 		return
 	}
 	ok(w, nil)

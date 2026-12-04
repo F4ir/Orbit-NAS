@@ -6,6 +6,7 @@ Pages.recycle = {
     const r = await api('recycle');
     this.sel = new Set();
     const key = it => it.share + '|' + it.path;
+    if (!el.isConnected) return;
     App.actions(`<button class="btn" id="rbSet"><i data-i="clock"></i>${t('Empty automatically')}</button>`);
     $('#rbSet').onclick = () => this.settings(r.days);
     if (!r.shares.length) {

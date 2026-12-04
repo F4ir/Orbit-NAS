@@ -54,6 +54,21 @@ var rePartP = regexp.MustCompile(`p\d+$`)
 var reZpoolLine = regexp.MustCompile(`^\s*(pool|state|status|action|scan|config|errors|see|remove):\s?(.*)$`)
 var reDockerDS = regexp.MustCompile(`/[0-9a-f]{64}`)
 var reDigits = regexp.MustCompile(`^\d+$`)
+
+// reservedPool: names that zpool uses itself, or that look like a part of a pool.
+func reservedPool(n string) bool {
+	for _, x := range []string{"mirror", "raidz", "draid", "spare", "replacing", "indirect"} {
+		if strings.HasPrefix(n, x) {
+			return true
+		}
+	}
+	switch n {
+	case "log", "logs", "cache", "special", "dedup", "stripe":
+		return true
+	}
+	return rePoolC.MatchString(n)
+}
+
 var rePoolC = regexp.MustCompile(`^c\d`) // zpool does not allow c0, c1...
 
 func zfsAvailable() bool {
@@ -328,8 +343,13 @@ func apiPoolCreate(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if !rePool.MatchString(req.Name) || minDisks[req.Name] > 0 || rePoolC.MatchString(req.Name) || req.Name == "log" || req.Name == "spare" || req.Name == "cache" {
+	req.Name = strings.TrimSpace(req.Name)
+	if !rePool.MatchString(req.Name) {
 		fail(w, 400, "invalid pool name")
+		return
+	}
+	if reservedPool(req.Name) {
+		fail(w, 400, "this name is reserved")
 		return
 	}
 	if len(req.VDevs) == 0 {
@@ -412,6 +432,7 @@ func apiPoolCreate(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		os.Chmod("/mnt/"+req.Name, 0777)
+		protectMounts()
 		return nil
 	})
 	ok(w, j)
@@ -439,7 +460,14 @@ func apiPoolAddVdev(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, err.Error())
 			return
 		}
-		args = a
+		// one weak group makes the whole pool weak
+		p := Pool{Name: req.Pool}
+		poolStatus(&p)
+		if mayBreak(req.VDev.Type, len(req.VDev.Disks)) < p.mayBreak() {
+			fail(w, 400, "use the same protection as the rest of the pool")
+			return
+		}
+		args = append([]string{"-f"}, a...) // also another number of disks than the other groups
 	case "cache", "log", "spare":
 		ids, err := checkFreeDisks(req.VDev.Disks, used)
 		if err != nil || len(ids) == 0 {
@@ -454,12 +482,54 @@ func apiPoolAddVdev(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unknown kind")
 		return
 	}
-	o, err := run(2*time.Minute, "zpool", append([]string{"add", req.Pool}, args...)...)
+	cmd := []string{"add", req.Pool}
+	if args[0] == "-f" {
+		cmd, args = []string{"add", "-f", req.Pool}, args[1:]
+	}
+	o, err := run(2*time.Minute, "zpool", append(cmd, args...)...)
 	if err != nil {
-		fail(w, 400, o)
+		fail(w, 400, plainZFS(o))
 		return
 	}
 	ok(w, nil)
+}
+
+// mayBreak: how many disks of a group may break.
+func mayBreak(kind string, disks int) int {
+	switch kind {
+	case "mirror":
+		return disks - 1
+	case "raidz1", "draid1":
+		return 1
+	case "raidz2", "draid2":
+		return 2
+	case "raidz3", "draid3":
+		return 3
+	}
+	return 0
+}
+
+// mayBreak of a pool: that of its weakest group, at most 1 for mirrors.
+func (p *Pool) mayBreak() int {
+	min := -1
+	for _, v := range p.Tree {
+		kind := strings.SplitN(v.Name, "-", 2)[0]
+		switch kind {
+		case "logs", "cache", "spares", "special", "dedup":
+			continue
+		}
+		n := mayBreak(kind, len(v.Children))
+		if kind == "mirror" && n > 1 {
+			n = 1
+		}
+		if min < 0 || n < min {
+			min = n
+		}
+	}
+	if min < 0 {
+		return 0
+	}
+	return min
 }
 
 func apiPoolReplace(w http.ResponseWriter, r *http.Request) {
@@ -505,7 +575,7 @@ func apiPoolReplace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, 400, o)
+		fail(w, 400, plainZFS(o))
 		return
 	}
 	if req.Action == "remove" || req.Action == "detach" {
@@ -557,9 +627,7 @@ func apiPoolAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if ap := readState().Settings.AppsPath; ap != "" && strings.HasPrefix(ap, "/mnt/"+req.Pool+"/") {
-			stopAllApps()
-		}
+		stopAppsOn("/mnt/" + req.Pool)
 		if req.Action == "export" {
 			args = []string{"export", req.Pool}
 		} else {
@@ -575,12 +643,14 @@ func apiPoolAction(w http.ResponseWriter, r *http.Request) {
 	}
 	o, err := run(5*time.Minute, "zpool", args...)
 	if err != nil {
-		fail(w, 400, o)
+		fail(w, 400, plainZFS(o))
 		return
 	}
 	// the empty mount folder stays behind on the system disk: remove it (only when empty)
-	if strings.HasPrefix(mnt, "/mnt/") {
-		os.Remove(mnt)
+	removeMountFolder(mnt)
+	forgetDestroyed()
+	if req.Action == "destroy" {
+		dropSnapTasks(req.Pool)
 	}
 	ok(w, nil)
 }
@@ -632,13 +702,40 @@ func apiPoolImport(w http.ResponseWriter, r *http.Request) {
 	}
 	args := []string{"import", "-d", "/dev/disk/by-id", "-f", req.ID}
 	if req.NewName != "" {
-		if !rePool.MatchString(req.NewName) {
-			fail(w, 400, "invalid name")
+		if !rePool.MatchString(req.NewName) || reservedPool(req.NewName) {
+			fail(w, 400, "invalid pool name")
+			return
+		}
+		if poolExists(req.NewName) {
+			fail(w, 400, "a pool with this name exists")
 			return
 		}
 		args = append(args, req.NewName)
 	}
-	j := startJob("Import pool", func(j *Job) error { return j.exec("zpool", args...) })
+	j := startJob("Import pool", func(j *Job) error {
+		if err := j.exec("zpool", args...); err != nil {
+			return err
+		}
+		o, _ := run(10*time.Second, "zpool", "list", "-H", "-o", "guid,name")
+		for _, l := range strings.Split(o, "\n") {
+			f := strings.Fields(l)
+			if len(f) != 2 || f[0] != req.ID {
+				continue
+			}
+			// a pool of another system is often mounted on /name: only /mnt can be used here.
+			// A pool that got a new name gets a folder with that name too.
+			m, _ := run(10*time.Second, "zfs", "get", "-H", "-o", "value", "mountpoint", f[1])
+			if up := filepath.Dir(m); m == "/"+f[1] || (req.NewName != "" && m != "/mnt/"+f[1] && (up == "/" || up == "/mnt")) {
+				if err := j.exec("zfs", "set", "mountpoint=/mnt/"+f[1], f[1]); err != nil {
+					return err
+				}
+				removeMountFolder(m)
+				os.Remove(m) // only when it is empty
+			}
+		}
+		protectMounts()
+		return nil
+	})
 	ok(w, j)
 }
 
@@ -766,6 +863,14 @@ func apiDatasetCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid name")
 		return
 	}
+	if !poolExists(strings.SplitN(req.Name, "/", 2)[0]) {
+		fail(w, 400, "unknown pool")
+		return
+	}
+	if datasetExists(req.Name) {
+		fail(w, 400, "this name is already taken")
+		return
+	}
 	props, err := dsProps(req, true)
 	if err != nil {
 		fail(w, 400, err.Error())
@@ -786,7 +891,7 @@ func apiDatasetCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	args = append(args, req.Name)
 	if o, err := run(time.Minute, "zfs", args...); err != nil {
-		fail(w, 400, o)
+		fail(w, 400, plainZFS(o))
 		return
 	}
 	if mp, err := run(5*time.Second, "zfs", "get", "-H", "-o", "value", "mountpoint", req.Name); err == nil && strings.HasPrefix(mp, "/") {
@@ -817,7 +922,7 @@ func apiDatasetEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(props) > 0 {
 		if o, err := run(time.Minute, "zfs", append([]string{"set"}, append(props, req.Name)...)...); err != nil {
-			fail(w, 400, o)
+			fail(w, 400, plainZFS(o))
 			return
 		}
 	}
@@ -852,10 +957,25 @@ func apiDatasetDelete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if strings.HasPrefix(mp, "/mnt/") {
+		for d, name := range vmDisks() {
+			if strings.HasPrefix(d, mp+"/") {
+				fail(w, 400, "VM "+name+" uses this, remove it first")
+				return
+			}
+		}
+		for _, a := range appBases() {
+			if (a == mp || strings.HasPrefix(a, mp+"/")) && exists(a) && hasApps(a) {
+				fail(w, 400, "the apps are in this folder")
+				return
+			}
+		}
+	}
 	if o, err := run(5*time.Minute, "zfs", "destroy", "-r", req.Name); err != nil {
-		fail(w, 400, o)
+		fail(w, 400, plainZFS(o))
 		return
 	}
+	dropSnapTasks(req.Name)
 	ok(w, nil)
 }
 
@@ -924,7 +1044,7 @@ func apiSnapshotCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	args = append(args, req.Dataset+"@"+req.Name)
 	if o, err := run(time.Minute, "zfs", args...); err != nil {
-		fail(w, 400, o)
+		fail(w, 400, plainZFS(o))
 		return
 	}
 	ok(w, nil)
@@ -952,7 +1072,7 @@ func apiSnapshotAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, 400, o)
+		fail(w, 400, plainZFS(o))
 		return
 	}
 	ok(w, nil)
@@ -1003,6 +1123,20 @@ func apiSnapTaskSave(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	ok(w, nil)
+}
+
+// dropSnapTasks removes the automatic snapshots of something that does not exist anymore.
+func dropSnapTasks(dataset string) {
+	withState(func(s *State) error {
+		keep := []SnapTask{}
+		for _, t := range s.SnapTasks {
+			if t.Dataset != dataset && !strings.HasPrefix(t.Dataset, dataset+"/") {
+				keep = append(keep, t)
+			}
+		}
+		s.SnapTasks = keep
+		return nil
+	})
 }
 
 func apiSnapTaskDelete(w http.ResponseWriter, r *http.Request) {

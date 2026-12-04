@@ -7,23 +7,37 @@ const isPic = n => /\.(jpe?g|png|gif|webp|bmp)$/i.test(n);
 const thumbUrl = p => '/api/files/thumb?path=' + encodeURIComponent(p);
 const dlUrl = (p, inline) => '/api/files/download?path=' + encodeURIComponent(p) + (inline ? '&inline=1' : '');
 
+const download = p => { const a = document.createElement('a'); a.href = dlUrl(p); a.download = ''; document.body.appendChild(a); a.click(); a.remove(); };
+// a picture that cannot be shown gets an icon
+function noThumb(img) { const i = document.createElement('i'); i.className = 'dim'; i.dataset.i = 'camera'; img.replaceWith(i); hydrateIcons(i.parentNode); }
+// uploads go on when you open another page, so their cards live outside the page
+const Uploads = { n: 0 };
+window.addEventListener('beforeunload', e => { if (Uploads.n) e.preventDefault(); });
+
 Pages.files = {
   path: '/mnt', sel: new Set(), clip: null,
   async show(el) {
     const h = location.hash.split('/').slice(1).join('/');
-    if (h) this.path = decodeURIComponent(h);
+    if (h) try { this.path = decodeURIComponent(h); } catch (e) { /* a damaged link: stay where we were */ }
+    this.el = el;
     App.actions(`<button class="btn" id="fMk"><i data-i="plus"></i>${t('New folder')}</button>
       <label class="btn primary" style="cursor:pointer"><i data-i="upload"></i>${t('Upload')}<input type="file" id="fUp" multiple hidden></label>`);
     $('#fMk').onclick = () => this.mkdir();
-    $('#fUp').onchange = e => this.upload(e.target.files);
-    await this.load(el);
+    $('#fUp').onchange = e => { this.upload(e.target.files); e.target.value = ''; }; // empty again: the same file can be chosen twice
+    await this.load();
   },
-  async load(el) {
-    el = el || $('#page');
+  async load() {
+    const el = this.el, n = this.turn = (this.turn || 0) + 1;
+    if (!el || !el.isConnected) return; // another page is open now
     let r;
     try { r = await api('files?path=' + encodeURIComponent(this.path)); }
-    catch (e) { if (this.path !== '/mnt') { this.path = '/mnt'; return this.load(el); } render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
-    this.data = r; this.sel.clear();
+    catch (e) { if (n !== this.turn) return; if (this.path !== '/mnt') { this.path = this.path.split('/').slice(0, -1).join('/') || '/mnt'; return this.load(); } render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
+    if (n !== this.turn || !el.isConnected) return; // a newer folder was opened meanwhile
+    this.data = r; this.path = r.path; this.sel.clear();
+    history.replaceState(null, '', this.hash(r.path));
+    // at the top there are only pools and disks: nothing can be put next to them
+    const top = FEAT.disks && r.path === '/mnt';
+    $$('#fMk, label:has(#fUp)').forEach(b => { b.style.display = top ? 'none' : ''; });
     const path = crumbs(r.path, 'go', (x, i) => i === 0 ? t('All storage') : x);
     render(el, `<div class="row wrap files-top"><div class="crumbs" style="margin:0;font-size:14px">${path}</div><span class="spacer"></span>
         ${r.path !== '/mnt' ? `<span class="dim small">${fmtBytes(r.free)} ${t('free')}</span>` : ''}
@@ -31,18 +45,18 @@ Pages.files = {
       <div id="fBar" class="files-bar" hidden></div>
       <div class="card files-drop" id="fDrop" style="padding:6px 8px">
         ${r.entries.length ? (this.view() === 'grid' ? `<div class="files-grid">${r.entries.map((e, i) => `<div class="file-row tile" data-i="${i}">
-          <div class="pic">${!e.dir && isPic(e.name) ? `<img loading="lazy" src="${thumbUrl(r.path + '/' + e.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'dim'}))">` : `<i data-i="${fileIcon(e)}" class="${e.dir ? 'ok-acc' : 'dim'}"></i>`}</div>
+          <div class="pic">${!e.dir && isPic(e.name) ? `<img loading="lazy" src="${thumbUrl(r.path + '/' + e.name)}" alt="" onerror="noThumb(this)">` : `<i data-i="${fileIcon(e)}" class="${e.dir ? 'ok-acc' : 'dim'}"></i>`}</div>
           <label class="file-chk"><input type="checkbox" data-c="${i}"><span></span></label>
           <button class="icon-btn" data-m="${i}"><i data-i="more"></i></button>
           <div class="tname" title="${esc(e.name)}">${esc(e.name)}</div></div>`).join('')}</div>`
           : `<div class="files-list">${r.entries.map((e, i) => `<div class="file-row" data-i="${i}">
           <label class="file-chk"><input type="checkbox" data-c="${i}"><span></span></label>
-          ${!e.dir && isPic(e.name) ? `<img class="mini" loading="lazy" src="${thumbUrl(r.path + '/' + e.name)}" alt="">` : `<i data-i="${fileIcon(e)}" class="${e.dir ? 'ok-acc' : 'dim'}"></i>`}
-          <div class="file-name"><b>${esc(e.name)}</b><small>${e.dir ? '' : fmtBytes(e.size) + ' · '}${fmtDate(e.modified)}</small></div>
+          ${!e.dir && isPic(e.name) ? `<img class="mini" loading="lazy" src="${thumbUrl(r.path + '/' + e.name)}" alt="" onerror="noThumb(this)">` : `<i data-i="${fileIcon(e)}" class="${e.dir ? 'ok-acc' : 'dim'}"></i>`}
+          <div class="file-name"><b>${esc(e.name)}${e.gone ? ` <span class="pill bad">${t('Not connected')}</span>` : ''}</b><small>${e.dir ? '' : fmtBytes(e.size) + ' · '}${fmtDate(e.modified)}</small></div>
           <button class="icon-btn" data-m="${i}"><i data-i="more"></i></button></div>`).join('')}</div>`)
         : emptyState('folder', r.path === '/mnt' ? t('No storage yet') : t('This folder is empty'), r.path === '/mnt' ? t('Create a pool or connect a disk first.') : t('Drop files here or press Upload.'))}
       </div>
-      <div id="fProg"></div>`);
+      `);
     $$('[data-go]', el).forEach(a => a.onclick = () => this.go(a.dataset.go));
     $$('#fView [data-v]', el).forEach(b => b.onclick = () => { localStorage.setItem('filesView', b.dataset.v); this.load(); });
     $$('.file-row', el).forEach(row => {
@@ -74,7 +88,9 @@ Pages.files = {
     };
     this.bar();
   },
-  go(p) { this.path = p; history.replaceState(null, '', '#files/' + encodeURIComponent(p)); this.load(); },
+  hash: p => '#files/' + encodeURIComponent(p).replace(/%2F/g, '/'),
+  // the back button of the browser goes to the folder before
+  go(p) { this.path = p; history.pushState(null, '', this.hash(p)); this.load(); },
   full(n) { return this.path + '/' + n; },
   bar() {
     const b = $('#fBar'); if (!b) return;
@@ -89,13 +105,13 @@ Pages.files = {
         <button class="btn sm primary" id="bPaste"><i data-i="check"></i>${t('Paste here')}</button><button class="btn sm ghost" id="bClr">${t('Cancel')}</button>` : ''}`);
     const sel = [...this.sel].map(x => this.full(x));
     if (n) {
-      $('#bDl').onclick = () => sel.forEach((p, i) => setTimeout(() => { const a = document.createElement('a'); a.href = dlUrl(p); a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, i * 400));
+      $('#bDl').onclick = () => sel.forEach((p, i) => setTimeout(() => download(p), i * 400));
       $('#bCut').onclick = () => { this.clip = { paths: sel, copy: false }; this.sel.clear(); this.load(); toast(t('Go to the folder and press Paste here')); };
       $('#bCopy').onclick = () => { this.clip = { paths: sel, copy: true }; this.sel.clear(); this.load(); toast(t('Go to the folder and press Paste here')); };
       $('#bDel').onclick = () => this.del(sel);
     }
     if (this.clip) {
-      $('#bPaste').onclick = () => busy($('#bPaste'), async () => { const c = this.clip; this.clip = null; if (await runJob(api('files/move', { paths: c.paths, dest: this.path, copy: c.copy }), t('Done'))) this.load(); else this.load(); });
+      $('#bPaste').onclick = () => busy($('#bPaste'), async () => { const c = this.clip; const job = await api('files/move', { paths: c.paths, dest: this.path, copy: c.copy }); this.clip = null; await runJob(Promise.resolve(job), t('Done')); this.load(); });
       $('#bClr').onclick = () => { this.clip = null; this.bar(); };
     }
   },
@@ -104,7 +120,7 @@ Pages.files = {
     popMenu(btn, [
       !e.dir && canPreview(e.name) ? { icon: 'eye', label: t('Open'), run: () => this.open(e) } : null,
       !e.dir && canEdit(e.name, e.size) ? { icon: 'code', label: t('Edit'), run: () => this.editText(e) } : null,
-      { icon: 'download', label: e.dir ? t('Download as zip') : t('Download'), run: () => { location.href = dlUrl(p); } },
+      { icon: 'download', label: e.dir ? t('Download as zip') : t('Download'), run: () => download(p) },
       { icon: 'external', label: t('Share link'), run: () => this.makeLink(p) },
       { icon: 'edit', label: t('Rename'), run: () => this.rename(e) },
       { icon: 'logout', label: t('Move'), run: () => { this.clip = { paths: [p], copy: false }; this.bar(); toast(t('Go to the folder and press Paste here')); } },
@@ -117,19 +133,23 @@ Pages.files = {
     const p = this.full(e.name);
     let txt;
     try { const r = await fetch(dlUrl(p, true), { headers: { 'X-Nas': '1' } }); if (!r.ok) throw new Error(r.statusText); txt = await r.text(); } catch (x) { toast(x.message, 'bad'); return; }
+    // saving something that is not text would damage it
+    if (/[\u0000\ufffd]/.test(txt)) { toast(t('This is not a text file'), 'bad'); return; }
+    const crlf = txt.includes('\r\n'); // keep the line ends of Windows
     const m = modal({ title: e.name, icon: 'code', size: 'xl',
-      body: `<div class="dim small mono" style="margin-bottom:8px">${esc(p)}</div><textarea class="code" id="feText" spellcheck="false" style="min-height:55vh">${esc(txt)}</textarea>
+      body: `<div class="dim small mono" style="margin-bottom:8px">${esc(p)}</div><textarea class="code" id="feText" spellcheck="false" style="min-height:55vh">
+${esc(txt)}</textarea>
         <p class="muted small">${t('Tip: restart the app after you change its config file.')}</p>`,
       foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="feOk">${t('Save')}</button>` });
     const ta = m.$('#feText');
     ta.onkeydown = ev => { if (ev.key === 'Tab') { ev.preventDefault(); const s = ta.selectionStart; ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(ta.selectionEnd); ta.selectionStart = ta.selectionEnd = s + 2; } if ((ev.ctrlKey || ev.metaKey) && ev.key === 's') { ev.preventDefault(); m.$('#feOk').click(); } };
-    m.$('#feOk').onclick = () => busy(m.$('#feOk'), async () => { await api('files/save', { path: p, content: ta.value }); toast(t('Saved')); m.close(); this.load(); });
+    m.$('#feOk').onclick = () => busy(m.$('#feOk'), async () => { await api('files/save', { path: p, content: crlf ? ta.value.replace(/\n/g, '\r\n') : ta.value }); toast(t('Saved')); m.close(); this.load(); });
   },
   view() { return localStorage.getItem('filesView') || 'list'; },
   open(e) {
     const p = this.full(e.name);
     if (isPic(e.name)) return this.viewer(e);
-    if (!canPreview(e.name)) { if (canEdit(e.name, e.size)) return this.editText(e); location.href = dlUrl(p); return; }
+    if (!canPreview(e.name)) { if (canEdit(e.name, e.size)) return this.editText(e); download(p); return; }
     const u = dlUrl(p, true);
     let body;
     if (/\.(jpe?g|png|gif|webp|bmp)$/i.test(e.name)) body = `<img src="${u}" style="max-width:100%;max-height:70vh;display:block;margin:auto;border-radius:8px">`;
@@ -139,7 +159,9 @@ Pages.files = {
     else body = `<pre class="log" id="pvText">${t('Loading...')}</pre>`;
     const m = modal({ title: e.name, icon: fileIcon(e), size: 'xl', body, foot: `<a class="btn" href="${dlUrl(p)}"><i data-i="download"></i>${t('Download')}</a><button class="btn" data-close>${t('Close')}</button>` });
     const pre = m.$('#pvText');
-    if (pre) fetch(u).then(r => r.text()).then(tx => pre.textContent = tx.length > 500000 ? tx.slice(0, 500000) + '\n…' : tx);
+    // only the first part: a log file can be many gigabytes
+    const max = 500000;
+    if (pre) fetch(u, { headers: { Range: `bytes=0-${max - 1}` } }).then(async r => { if (r.status === 416) { pre.textContent = ''; return; } if (!r.ok) throw new Error(t('Could not load')); pre.textContent = await r.text() + (e.size > max ? '\n…' : ''); }).catch(x => { pre.textContent = x.message; });
   },
   // photo viewer: arrow keys or buttons go to the next and previous picture in this folder
   viewer(e) {
@@ -181,22 +203,30 @@ Pages.files = {
     if (!(await confirmBox({ title: t('Delete'), text: (names.length === 1 ? '<b>' + esc(names[0]) + '</b>' : names.length + ' ' + t('items')) + '<br>' + t('Deleted files cannot be brought back here. A recycle bin or snapshot can still have them.'), ok: t('Delete'), danger: true }))) return;
     try { await api('files/delete', { paths }); toast(t('Deleted')); this.load(); } catch (e) { toast(e.message, 'bad'); }
   },
-  upload(list) {
+  async upload(list) {
     if (this.path === '/mnt') { toast(t('Open a pool or disk first'), 'bad'); return; }
     const files = [...list].map(x => x.f ? x : { f: x, rel: x.webkitRelativePath || x.name }); if (!files.length) return;
+    const dir = this.path;
+    const have = new Set(this.data.entries.map(e => e.name));
+    const same = files.filter(x => have.has(x.rel.split('/')[0])).map(x => x.rel.split('/')[0]).filter((x, i, a) => a.indexOf(x) === i);
+    if (same.length && !(await confirmBox({ title: t('Replace files'), text: '<b>' + same.slice(0, 5).map(esc).join('<br>') + '</b>' + (same.length > 5 ? '<br>' + tf('And {x} more.', same.length - 5) : '') + '<br>' + t('These names already exist here. Files with the same name are replaced.'), ok: t('Replace'), danger: true }))) return;
     const total = files.reduce((a, x) => a + x.f.size, 0);
     const fd = new FormData();
     files.forEach(x => fd.append('f', x.f, x.rel));
     const xhr = new XMLHttpRequest();
-    const box = $('#fProg');
-    render(box, `<div class="card upload-card"><div class="row"><i data-i="upload"></i><b>${files.length} ${t(files.length === 1 ? 'file' : 'files')}</b><span class="dim small">${fmtBytes(total)}</span><span class="spacer"></span><span id="upPct">0%</span><button class="btn sm ghost" id="upStop">${t('Stop')}</button></div><div class="bar mt"><div id="upBar" style="width:0"></div></div></div>`);
-    $('#upStop').onclick = () => xhr.abort();
-    xhr.upload.onprogress = ev => { if (ev.lengthComputable) { const p = ev.loaded / ev.total * 100; $('#upBar').style.width = p + '%'; $('#upPct').textContent = p.toFixed(0) + '%'; } };
-    const done = msg => { box.innerHTML = ''; if (msg) toast(msg, 'bad'); this.load(); };
+    let wrap = $('#uploads');
+    if (!wrap) { wrap = document.createElement('div'); wrap.id = 'uploads'; document.body.appendChild(wrap); }
+    const box = document.createElement('div');
+    wrap.appendChild(box);
+    render(box, `<div class="card upload-card"><div class="row"><i data-i="upload"></i><b>${files.length} ${t(files.length === 1 ? 'file' : 'files')}</b><span class="dim small">${fmtBytes(total)}</span><span class="spacer"></span><span data-pct>0%</span><button class="btn sm ghost" data-stop>${t('Stop')}</button></div><div class="bar mt"><div data-bar style="width:0"></div></div></div>`);
+    $('[data-stop]', box).onclick = () => xhr.abort();
+    xhr.upload.onprogress = ev => { if (ev.lengthComputable) { const p = ev.loaded / ev.total * 100; $('[data-bar]', box).style.width = p + '%'; $('[data-pct]', box).textContent = p.toFixed(0) + '%'; } };
+    Uploads.n++;
+    const done = msg => { Uploads.n--; box.remove(); if (msg) toast(msg, 'bad'); if (this.path === dir) this.load(); };
     xhr.onload = () => { if (xhr.status === 200) { toast(t('Uploaded')); done(); } else { let m = xhr.statusText; try { m = JSON.parse(xhr.responseText).error; } catch (e) { } done(tErr(m)); } };
     xhr.onerror = () => done(t('Upload stopped'));
     xhr.onabort = () => done(t('Upload stopped'));
-    xhr.open('POST', '/api/files/upload?path=' + encodeURIComponent(this.path));
+    xhr.open('POST', '/api/files/upload?path=' + encodeURIComponent(dir));
     xhr.setRequestHeader('X-Nas', '1');
     xhr.send(fd);
   },

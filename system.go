@@ -322,6 +322,11 @@ func apiOverview(w http.ResponseWriter, r *http.Request) {
 			alerts = append(alerts, map[string]string{"level": "warn", "text": "Pool " + p.Name + " is almost full"})
 		}
 	}
+	for _, s := range shares {
+		if st, err := os.Stat(s.Path); err != nil || !st.IsDir() || mountGone(s.Path) {
+			alerts = append(alerts, map[string]string{"level": "bad", "text": "The folder of share " + s.Name + " is missing", "link": "#shares"})
+		}
+	}
 	for _, d := range disks {
 		if d.Smart != nil && !d.Smart.Passed {
 			alerts = append(alerts, map[string]string{"level": "bad", "text": "Disk " + d.Name + " reports SMART errors"})
@@ -350,6 +355,8 @@ func apiSystem(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var reWord = regexp.MustCompile(`^[a-z]{2,12}$`)
+
 func apiSystemSave(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Hostname    *string `json:"hostname"`
@@ -375,6 +382,12 @@ func apiSystemSave(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, err.Error())
 			return
 		}
+	}
+	if req.Accent != nil && !reWord.MatchString(*req.Accent) {
+		req.Accent = nil
+	}
+	if req.Lang != nil && !reWord.MatchString(*req.Lang) {
+		req.Lang = nil
 	}
 	withState(func(s *State) error {
 		if req.Lang != nil {
@@ -521,6 +534,23 @@ func apiServiceAction(w http.ResponseWriter, r *http.Request) {
 	if o, err := run(60*time.Second, "systemctl", args...); err != nil {
 		fail(w, 500, o)
 		return
+	}
+	// the Sharing page shows the same switch
+	if req.Action != "restart" {
+		on := req.Action == "start"
+		withState(func(s *State) error {
+			switch req.ID {
+			case "smb":
+				s.Settings.SMBEnabled = on
+			case "nfs":
+				s.Settings.NFSEnabled = on
+			}
+			return nil
+		})
+	}
+	// Windows discovery stops together with SMB, but does not come back by itself
+	if st := readState().Settings; req.ID == "smb" && req.Action != "stop" && st.Discovery {
+		setService("wsdd2", true)
 	}
 	ok(w, nil)
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -59,10 +60,7 @@ func skipDir(p, name string, dups bool) bool {
 	if strings.HasPrefix(name, ".") {
 		return true
 	}
-	if a := readState().Settings.AppsPath; a != "" && p == a {
-		return true
-	}
-	return false
+	return slices.Contains(appBases(), p)
 }
 
 func cleanRoot(q string) (string, error) {
@@ -238,12 +236,14 @@ func apiDupScan(w http.ResponseWriter, r *http.Request) {
 		// 1. files of the same size (only files of 1 MB and more, small ones are not worth it)
 		bySize := map[int64][]dupFile{}
 		n := int64(0)
+		own := skipRights("/mnt") // app data and the disks of VMs: never offer those to delete
+		seen := map[[2]uint64]bool{}
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
 			if d.IsDir() {
-				if p != root && skipDir(p, d.Name(), true) {
+				if own[p] || p != root && skipDir(p, d.Name(), true) {
 					return filepath.SkipDir
 				}
 				return nil
@@ -251,6 +251,14 @@ func apiDupScan(w http.ResponseWriter, r *http.Request) {
 			info, err := d.Info()
 			if err != nil || !info.Mode().IsRegular() || info.Size() < 1<<20 {
 				return nil
+			}
+			// one file with two names (a hard link) is stored once: no copy
+			if st, isSys := info.Sys().(*syscall.Stat_t); isSys && st.Nlink > 1 {
+				k := [2]uint64{uint64(st.Dev), st.Ino}
+				if seen[k] {
+					return nil
+				}
+				seen[k] = true
 			}
 			n++
 			bySize[info.Size()] = append(bySize[info.Size()], dupFile{Path: p, Modified: info.ModTime().Unix(), nano: info.ModTime().UnixNano()})

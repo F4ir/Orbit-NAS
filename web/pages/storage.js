@@ -65,6 +65,23 @@ const LAYOUTS = [
   { id: 'raidz3', min: 5, name: 'RAIDZ3', desc: 'Three disks may break. For big arrays.', lose: 3 },
 ];
 
+// what ZFS says about a pool, in plain words
+function poolAdvice(p) {
+  const s = p.status || '';
+  let lvl = 'warn', txt = '', hint = '';
+  if (p.health === 'SUSPENDED') { lvl = 'bad'; txt = t('This pool has stopped because too many disks are gone.'); hint = t('Connect the disks again and restart the NAS.'); }
+  else if (/data corruption|corrupted data/i.test(s)) { lvl = 'bad'; txt = t('Some files on this pool are damaged.'); hint = t('Put the damaged files back from a copy, then check the data again.'); }
+  else if (/being resilvered|currently being/i.test(s)) { lvl = 'info'; txt = t('A disk is being filled with data. You can keep using the pool.'); }
+  else if (/offlined by the administrator|taken offline/i.test(s)) { txt = t('You took a disk offline. Your files are still there.'); hint = t('Press the dots next to the disk and choose Bring online.'); }
+  else if (/removed|could not be opened|could not be used|faulted|unavailable|missing/i.test(s)) {
+    txt = p.health === 'DEGRADED' ? t('A disk is missing or broken. Your files are still there.') : t('A disk is missing or broken.');
+    hint = t('Connect the disk again, or press the dots next to it and choose Replace disk.');
+  } else if (/unrecoverable error|experienced/i.test(s)) { txt = t('A disk made mistakes. ZFS repaired them where possible.'); hint = t('Check the cable. Does it happen again? Then replace the disk.'); }
+  else if (/not enabled/i.test(s)) { lvl = 'info'; txt = t('New ZFS features are available for this pool. You do not have to do anything.'); }
+  else if (s) { txt = esc(s); hint = esc(p.action || ''); }
+  return txt ? `<div class="alert ${lvl} mt"><i data-i="${lvl === 'info' ? 'info' : 'alert'}"></i><div class="grow">${txt}${hint ? `<div class="dim small" style="margin-top:4px">${hint}</div>` : ''}</div></div>` : '';
+}
+
 Pages.storage = {
   tab: 'pools',
   async show(el) {
@@ -117,7 +134,7 @@ Pages.storage = {
           ${parseFloat(p.ratio) > 1.01 ? `<div><b>${Math.round((1 - 1 / parseFloat(p.ratio)) * 100)}%</b><span>${t('Saved by compression')}</span></div>` : ''}
         </div>
         ${usageBar(p.used, total, 'lg')}
-        ${p.status ? `<div class="alert warn mt"><i data-i="alert"></i><div class="grow">${esc(p.status)}${p.action ? `<div class="dim small" style="margin-top:4px">${esc(p.action)}</div>` : ''}</div></div>` : ''}
+        ${poolAdvice(p)}
         ${scan ? `<div class="muted small mt row">${scrubbing ? '<span class="spinner sm"></span>' : '<i data-i="shield"></i>'}<span>${esc(tScan(scan))}</span>${scrubbing && !resilver ? `<button class="btn sm ghost" data-stop="${i}">${t('Stop')}</button>` : ''}</div>` : ''}
         <div class="vtree">${this.tree(p, i)}</div>
       </div>`;
@@ -138,12 +155,12 @@ Pages.storage = {
       const isDisk = !!v.path || /^\d+$/.test(v.name);
       const disk = this.disks.find(d => d.name === v.disk);
       return `<div class="vrow ${child ? 'child' : isDisk ? '' : 'group'}">
-        <span class="dot ${k}"></span>
+        <span class="dot ${st ? k : ''}" ${st ? '' : 'style="visibility:hidden"'}></span>
         <span class="nm" title="${esc(v.name)}">${isDisk ? `<i data-i="disk" style="width:14px;height:14px;vertical-align:-2px;color:var(--muted)"></i> ${esc(v.disk || v.name)} <span class="dim">${esc(disk && disk.model ? disk.model : (v.disk ? v.name : ''))}</span>` : esc(groupName(v.name, p))}</span>
         ${disk ? `<span class="dim small">${fmtBytes(disk.size)}</span>` : ''}
         <span class="err-n bad-t">${errs ? `${[v.read, v.write, v.cksum].reduce((a, x) => a + (parseInt(x) || 0), 0) || '!'} ${t('errors')}` : ''}</span>
-        <span class="pill ${k}" style="min-width:76px;justify-content:center">${esc(tState(st))}</span>
-        ${v.note ? `<span class="warn-t small">${esc(v.note)}</span>` : ''}
+        ${st ? `<span class="pill ${k}" style="min-width:76px;justify-content:center">${esc(tState(st))}</span>` : ''}
+        ${v.note && !v.note.startsWith('was ') ? `<span class="warn-t small">${esc(v.note)}</span>` : ''}
         ${isDisk ? `<button class="icon-btn" data-pool="${pi}" data-dev="${esc(v.path || v.name)}" data-kind="${kind}"><i data-i="more"></i></button>` : '<span style="width:34px"></span>'}
       </div>`;
     };
@@ -151,7 +168,10 @@ Pages.storage = {
     for (const v of p.tree) {
       const kind = /^(logs|cache|spares|special|dedup)$/.test(v.name) ? v.name : (v.children && v.children.length ? v.name.split('-')[0] : 'single');
       out += row(v, false, kind);
-      for (const c of v.children || []) out += row(c, true, kind);
+      for (const c of v.children || []) {
+        out += row(c, true, kind);
+        for (const g of c.children || []) out += row(g, true, 'busy'); // a disk that is being replaced
+      }
     }
     return out;
   },
@@ -179,6 +199,7 @@ Pages.storage = {
   },
 
   devMenu(btn, p, dev, kind) {
+    if (kind === 'busy') { toast(t('A disk is being filled with data. You can keep using the pool.')); return; }
     const freeDisks = this.disks.filter(d => d.usage === 'free');
     const pick = (title, action, text) => this.pickOne(title, text, freeDisks, async d => {
       await api('pools/replace', { pool: p.name, old: dev, new: d.id, action });
@@ -298,7 +319,12 @@ Pages.storage = {
   addDisks(p) {
     const disks = this.disks.filter(d => d.usage === 'free');
     if (!disks.length) { toast(t('No unused disks available'), 'bad'); return; }
-    const st = { sel: new Set(), kind: 'data', type: 'mirror' };
+    // one weak group makes the whole pool weak: at least the protection it has now
+    const weak = k => ({ mirror: 1, raidz1: 1, raidz2: 2, raidz3: 3 })[k] || 0;
+    const now = p.tree.map(v => v.name.split('-')[0]).filter(k => !/^(logs|cache|spares|special|dedup)$/.test(k));
+    const least = now.length ? Math.min(...now.map(weak)) : 0;
+    const same = LAYOUTS.find(l => l.id === now[0]);
+    const st = { sel: new Set(), kind: 'data', type: same ? same.id : least ? 'mirror' : 'stripe' };
     const m = modal({
       title: t('Add disks to') + ' ' + p.name, icon: 'plus', size: 'lg',
       body: `<div class="seg" id="adKind" style="margin-bottom:14px">
@@ -315,7 +341,7 @@ Pages.storage = {
       m.$$('.disk-opt').forEach(o => o.classList.toggle('on', st.sel.has(+o.dataset.i)));
       const cnt = st.sel.size;
       if (st.kind === 'data') {
-        m.$('#adType').innerHTML = `<div class="layouts">${LAYOUTS.map(l => `<div class="layout-opt ${st.type === l.id ? 'on' : ''} ${cnt >= l.min ? '' : 'off'}" data-l="${l.id}"><b>${l.id === 'stripe' ? t('No protection') : l.name}</b><small>${t(l.desc)}</small></div>`).join('')}</div>`;
+        m.$('#adType').innerHTML = `<div class="layouts">${LAYOUTS.map(l => `<div class="layout-opt ${st.type === l.id ? 'on' : ''} ${cnt >= l.min && weak(l.id) >= least ? '' : 'off'}" data-l="${l.id}"><b>${l.id === 'stripe' ? t('No protection') : l.name}</b><small>${t(l.desc)}</small></div>`).join('')}</div>`;
         m.$$('.layout-opt').forEach(o => o.onclick = () => { if (!o.classList.contains('off')) { st.type = o.dataset.l; update(); } });
       } else m.$('#adType').innerHTML = '';
       const min = st.kind === 'data' ? LAYOUTS.find(l => l.id === st.type).min : 1;

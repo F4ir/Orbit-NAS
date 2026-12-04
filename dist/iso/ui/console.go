@@ -40,8 +40,10 @@ type consoleState struct {
 	msg       string
 	pw        [2]string
 	field     int
-	sel       int // chosen button on the ready screen, for use without a mouse
-	mfocus    int // chosen button in a window: 0 = cancel, 1 = the action
+	port      string // ":8080" when the web page is not on port 80
+	up        bool   // the web page answers
+	sel       int    // chosen button on the ready screen, for use without a mouse
+	mfocus    int    // chosen button in a window: 0 = cancel, 1 = the action
 	showPw    bool
 	err       string
 	lastCheck time.Time
@@ -97,7 +99,7 @@ func runConsole() {
 func previewConsole(out, scr string, w, h int) {
 	a := &App{c: newCanvas(w, h), console: true, t0: time.Now().Add(-time.Second), cs: &consoleState{since: time.Now()}}
 	cs := a.cs
-	cs.ips, cs.host, cs.version = []string{"192.168.1.20"}, "orbit", "0.7.2"
+	cs.ips, cs.host, cs.version, cs.up = []string{"192.168.1.20"}, "orbit", "0.7.2", true
 	switch scr {
 	case "setup":
 		a.screen, cs.step, cs.p, cs.detail = "setup", 2, 0.47, "Setting up zfs-dkms"
@@ -129,7 +131,7 @@ func (a *App) consolePoll(force bool) bool {
 		return false
 	}
 	cs.lastCheck = time.Now()
-	old := a.screen + fmt.Sprint(cs.step, cs.ips)
+	old := a.screen + fmt.Sprint(cs.step, cs.ips, cs.port, cs.up)
 	switch {
 	case exists(doneFile):
 		a.screen = "ready"
@@ -140,6 +142,19 @@ func (a *App) consolePoll(force bool) bool {
 	}
 	cs.ips = localIPs()
 	cs.host, _ = os.Hostname()
+	port := "80"
+	if b, err := os.ReadFile("/run/orbit-web"); err == nil && strings.TrimSpace(string(b)) != "" {
+		port = strings.TrimSpace(string(b))
+	}
+	cs.up = false
+	if conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, time.Second); err == nil {
+		conn.Close()
+		cs.up = true
+	}
+	cs.port = ""
+	if port != "80" {
+		cs.port = ":" + port
+	}
 	if cs.version == "" || force {
 		if o, err := exec.Command("nasos", "version").Output(); err == nil {
 			cs.version = strings.TrimSpace(string(o))
@@ -205,7 +220,7 @@ func (a *App) consolePoll(force bool) bool {
 			cs.p = target
 		}
 	}
-	return old != a.screen+fmt.Sprint(cs.step, cs.ips)
+	return old != a.screen+fmt.Sprint(cs.step, cs.ips, cs.port, cs.up)
 }
 
 func localIPs() []string {
@@ -544,11 +559,14 @@ func (a *App) drawReady() {
 	total := 36*s + 56*s + 34*s + float64(nip)*86*s + 40*s + 112*s
 	y := math.Max(100*s, (float64(c.H)-total)/2)
 	// status pill
-	pt := "Orbit is ready"
+	pt, pcol, pbg := "Orbit is ready", cGood, rgb(0x10261f)
+	if !cs.up {
+		pt, pcol, pbg = "Orbit is starting", rgb(0xfbbf24), rgb(0x2a2312)
+	}
 	pw := c.Measure(pt, 14*s, true) + 46*s
-	c.RR(cx-pw/2, y, pw, 32*s, 16*s, rgb(0x10261f))
-	c.Circle(cx-pw/2+18*s, y+16*s, 4.5*s, cGood)
-	c.Text(pt, cx-pw/2+30*s, y+21*s, 14*s, true, cGood, alignLeft)
+	c.RR(cx-pw/2, y, pw, 32*s, 16*s, pbg)
+	c.Circle(cx-pw/2+18*s, y+16*s, 4.5*s, pcol)
+	c.Text(pt, cx-pw/2+30*s, y+21*s, 14*s, true, pcol, alignLeft)
 	y += 56 * s
 	c.Text("Open Orbit in your browser", cx, y+30*s, 34*s, true, cText, alignCenter)
 	y += 54 * s
@@ -561,7 +579,7 @@ func (a *App) drawReady() {
 	}
 	for _, ip := range cs.ips {
 		c.Box(x0, y, colW, 74*s, 18*s, 1*s, rgb(0x181428), rgb(0x3b2d66))
-		c.Text("http://"+ip, cx, y+49*s, 34*s, true, cAcc2, alignCenter)
+		c.Text("http://"+ip+cs.port, cx, y+49*s, 34*s, true, cAcc2, alignCenter)
 		y += 86 * s
 	}
 	y += 30 * s

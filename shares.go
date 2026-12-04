@@ -42,7 +42,7 @@ func apiShares(w http.ResponseWriter, r *http.Request) {
 		if x.WriteUsers == nil {
 			x.WriteUsers = []string{}
 		}
-		o := out{Share: x, Exists: err == nil, Rights: rightsOK(sh, x)}
+		o := out{Share: x, Exists: err == nil && !mountGone(x.Path), Rights: rightsOK(sh, x)}
 		for _, d := range ds {
 			if d.Mount == x.Path {
 				o.Used = d.Used
@@ -79,8 +79,19 @@ func apiShareSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "name, folder and description may not contain special characters")
 		return
 	}
-	sh.Path = filepath.Clean(sh.Path)
+	sh.Path = filepath.Clean(strings.TrimSpace(sh.Path))
+	sh.Comment = strings.TrimRight(strings.TrimSpace(sh.Comment), "\\")
 	if !strings.HasPrefix(sh.Path, "/mnt/") {
+		fail(w, 400, "the folder must be on a pool or disk (under /mnt)")
+		return
+	}
+	// Samba reads % as a variable and \\ as "goes on at the next line"
+	if strings.ContainsAny(sh.Path, "%\\") {
+		fail(w, 400, "the path of a shared folder may not contain % or a backslash")
+		return
+	}
+	// a link may not lead out of the storage: the rights would be set on that folder
+	if !insideMnt(sh.Path) {
 		fail(w, 400, "the folder must be on a pool or disk (under /mnt)")
 		return
 	}
@@ -88,10 +99,6 @@ func apiShareSave(w http.ResponseWriter, r *http.Request) {
 	if st, err := os.Stat(sh.Path); err != nil {
 		if !onDataDisk(sh.Path) {
 			fail(w, 400, "this folder would be on the system disk, is the pool connected?")
-			return
-		}
-		if err := os.MkdirAll(sh.Path, 0775); err != nil {
-			fail(w, 400, "cannot create folder: "+err.Error())
 			return
 		}
 		newDir = true
@@ -149,6 +156,15 @@ func apiShareSave(w http.ResponseWriter, r *http.Request) {
 		if x.Name == req.Old {
 			b := x
 			before = &b
+		} else if strings.EqualFold(x.Name, sh.Name) {
+			fail(w, 400, "a share with this name exists")
+			return
+		}
+	}
+	if newDir {
+		if err := makeDirs(sh.Path); err != nil {
+			fail(w, 400, plainErr(err))
+			return
 		}
 	}
 	err := withState(func(s *State) error {
@@ -286,7 +302,7 @@ func smbConf(s State) string {
 
 `, s.Settings.Workgroup, host)
 	for _, sh := range s.Shares {
-		if !sh.SMB {
+		if !sh.SMB || !insideMnt(sh.Path) {
 			continue
 		}
 		fmt.Fprintf(&b, "[%s]\n   path = %s\n", sh.Name, sh.Path)
@@ -332,18 +348,43 @@ func smbConf(s State) string {
 	return b.String()
 }
 
+// insideMnt: the folder, or what its links lead to, is below /mnt.
+func insideMnt(p string) bool {
+	for q := p; ; q = filepath.Dir(q) {
+		if real, err := filepath.EvalSymlinks(q); err == nil {
+			return strings.HasPrefix(real+"/", "/mnt/") && (q != p || real != "/mnt")
+		}
+		if q == "/" {
+			return false
+		}
+	}
+}
+
+// exportPath: odd characters as octal, or a # would start a comment.
+func exportPath(p string) string {
+	var b strings.Builder
+	for _, c := range []byte(p) {
+		if c == ' ' || c == '#' || c == '"' || c == '\'' || c == '\\' || c == '(' || c == ')' {
+			fmt.Fprintf(&b, "\\%03o", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
 func nfsExports(s State) string {
 	var b strings.Builder
 	b.WriteString("# Managed by the NAS web interface\n")
 	for _, sh := range s.Shares {
-		if !sh.NFS {
+		if !sh.NFS || !insideMnt(sh.Path) {
 			continue
 		}
 		mode := "rw"
 		if sh.NFSReadOnly {
 			mode = "ro"
 		}
-		path := strings.ReplaceAll(sh.Path, " ", "\\040")
+		path := exportPath(sh.Path)
 		var parts []string
 		for _, n := range strings.Fields(strings.ReplaceAll(sh.NFSNetwork, ",", " ")) {
 			parts = append(parts, fmt.Sprintf("%s(%s,sync,no_subtree_check,crossmnt,insecure,all_squash,anonuid=65534,anongid=65534)", n, mode))
@@ -494,16 +535,23 @@ func apiUserSave(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	if req.New {
+		req.Name = cleanUser(req.Name)
+	}
 	if !reUser.MatchString(req.Name) {
 		fail(w, 400, "username: lowercase letters, numbers, - and _")
 		return
 	}
 	req.FullName = strings.Map(func(r rune) rune {
-		if r == ':' || r == ',' || r == '\n' {
+		if r == ':' || r == ',' || r < 32 || r == 127 {
 			return -1
 		}
 		return r
 	}, req.FullName)
+	if req.Name == nasGroup {
+		fail(w, 400, "this name is reserved")
+		return
+	}
 	if isAdminName(req.Name) {
 		fail(w, 400, "this is the name of the admin account")
 		return
@@ -588,7 +636,11 @@ func apiUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run(10*time.Second, "smbpasswd", "-x", req.Name)
-	if o, err := run(20*time.Second, "userdel", req.Name); err != nil {
+	o, err := run(20*time.Second, "userdel", req.Name)
+	if err != nil { // still connected somewhere: the account goes anyway
+		o, err = run(20*time.Second, "userdel", "-f", req.Name)
+	}
+	if _, left := user.Lookup(req.Name); err != nil && left == nil {
 		fail(w, 400, o)
 		return
 	}

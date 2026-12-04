@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -289,9 +290,8 @@ type appMeta struct {
 
 func apiApps(w http.ResponseWriter, r *http.Request) {
 	out := []App{}
-	base := readState().Settings.AppsPath
 	cs, _ := dockerContainers()
-	if base != "" {
+	for _, base := range appBases() {
 		ents, _ := os.ReadDir(base)
 		for _, e := range ents {
 			if !e.IsDir() {
@@ -402,12 +402,15 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := filepath.Join(base, req.Name)
-	if _, err := os.Stat(filepath.Join(dir, "compose.yml")); err == nil {
+	if isOrbitApp(req.Name) {
 		fail(w, 400, "an app with this name exists")
 		return
 	}
 	// from now on the app shows "Installing", also while its files are written and checked
-	installing.Store(req.Name, true)
+	if _, busy := installing.LoadOrStore(req.Name, true); busy {
+		fail(w, 400, errAppBusy.Error())
+		return
+	}
 	started := false
 	defer func() {
 		if !started {
@@ -425,6 +428,10 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 		meta.Template = "custom"
 		if req.HTTPS {
 			meta.Scheme = "https"
+		}
+		if msg := portsInUse(compose); msg != "" {
+			fail(w, 400, msg)
+			return
 		}
 	} else {
 		t := templateByID(req.Template)
@@ -469,6 +476,14 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 					fail(w, 400, v.Label+": choose a folder under /mnt")
 					return
 				}
+				if strings.Contains(val, ":") {
+					fail(w, 400, "the folder name may not contain :")
+					return
+				}
+				if mountGone(val) {
+					fail(w, 400, errPoolGone.Error())
+					return
+				}
 				if _, err := os.Stat(val); err != nil {
 					if !onDataDisk(val) {
 						fail(w, 400, v.Label+": this folder would be on the system disk, is the pool connected?")
@@ -499,9 +514,7 @@ func apiAppInstall(w http.ResponseWriter, r *http.Request) {
 			gid, _ := strconv.Atoi(vars["PGID"])
 			os.Chown(sub, uid, gid)
 		}
-		for k, v := range vars {
-			compose = strings.ReplaceAll(compose, "${"+k+"}", v)
-		}
+		compose = fillCompose(compose, vars)
 		if msg := portsInUse(compose); msg != "" {
 			fail(w, 400, msg)
 			return
@@ -546,15 +559,36 @@ func appDir(name string) (string, error) {
 	if !reApp.MatchString(name) {
 		return "", fmt.Errorf("bad name")
 	}
-	base, err := appsPath()
-	if err != nil {
-		return "", err
-	}
-	dir := filepath.Join(base, name)
-	if _, err := os.Stat(filepath.Join(dir, "compose.yml")); err != nil {
+	if !isOrbitApp(name) {
 		return "", fmt.Errorf("app not found")
 	}
-	return dir, nil
+	return appHome(name), nil
+}
+
+// appBases are the folders with apps: the one for new apps first, then earlier ones.
+func appBases() []string {
+	s := readState().Settings
+	var out []string
+	for _, p := range append([]string{s.AppsPath}, s.AppsOld...) {
+		if p != "" && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// appHome is the folder of an app (also when it is not there yet), "" without any app folder.
+func appHome(name string) string {
+	bases := appBases()
+	for _, b := range bases {
+		if exists(filepath.Join(b, name, "compose.yml")) {
+			return filepath.Join(b, name)
+		}
+	}
+	if len(bases) == 0 {
+		return ""
+	}
+	return filepath.Join(bases[0], name)
 }
 
 func apiAppAction(w http.ResponseWriter, r *http.Request) {
@@ -574,20 +608,17 @@ func apiAppAction(w http.ResponseWriter, r *http.Request) {
 	var j *Job
 	switch req.Action {
 	case "start":
-		j = startJob("Start "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "up", "-d") })
+		j = appJob(req.Name, "Start "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "up", "-d") })
 	case "stop":
-		j = startJob("Stop "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "stop") })
+		j = appJob(req.Name, "Stop "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "stop") })
 	case "restart":
-		j = startJob("Restart "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "restart") })
+		j = appJob(req.Name, "Restart "+req.Name, func(j *Job) error { return j.compose(req.Name, dir, "restart") })
 	case "update":
 		j = updateApp(req.Name)
 	case "undo":
-		if j = undoApp(req.Name); j == nil {
-			fail(w, 400, "app not found")
-			return
-		}
+		j = undoApp(req.Name)
 	case "remove":
-		j = startJob("Remove "+req.Name, func(j *Job) error {
+		j = appJob(req.Name, "Remove "+req.Name, func(j *Job) error {
 			dropUndo(readAppMeta(req.Name).Undo)
 			if err := j.compose(req.Name, dir, "down", "--remove-orphans"); err != nil {
 				return err
@@ -608,20 +639,76 @@ func apiAppAction(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unknown action")
 		return
 	}
+	if j == nil {
+		fail(w, 400, errAppBusy.Error())
+		return
+	}
 	ok(w, j)
 }
 
-func stopAllApps() {
-	base := readState().Settings.AppsPath
-	if base == "" {
-		return
+var errAppBusy = fmt.Errorf("this app is busy with another task, wait until that is done")
+
+// appJob is a task for one app. An app does one thing at a time: nil when it is busy.
+func appJob(name, title string, f func(j *Job) error) *Job {
+	if _, busy := installing.Load(name); busy {
+		return nil
 	}
-	ents, _ := os.ReadDir(base)
-	for _, e := range ents {
-		dir := filepath.Join(base, e.Name())
-		if exists(filepath.Join(dir, "compose.yml")) {
-			c := compose(e.Name(), dir, "down")
-			run(2*time.Minute, c[0], c[1:]...)
+	if _, busy := appBusy.LoadOrStore(name, true); busy {
+		return nil
+	}
+	return startJob(title, func(j *Job) error {
+		defer appBusy.Delete(name)
+		return f(j)
+	})
+}
+
+var appBusy sync.Map
+
+// fillCompose puts the values in the template. A value in a list line is quoted when it has
+// characters that mean something in YAML, and $ is doubled: Docker reads it as a variable.
+func fillCompose(tpl string, vars map[string]string) string {
+	lines := strings.Split(tpl, "\n")
+	for i, l := range lines {
+		if !strings.Contains(l, "${") {
+			continue
+		}
+		odd := false
+		for k, v := range vars {
+			if !strings.Contains(l, "${"+k+"}") {
+				continue
+			}
+			if strings.ContainsAny(v, "#:\"'\\{}[]&*!|>%@`$,?") || v != strings.TrimSpace(v) {
+				odd = true
+			}
+			l = strings.ReplaceAll(l, "${"+k+"}", strings.ReplaceAll(v, "$", "$$"))
+		}
+		if m := reListItem.FindStringSubmatch(l); odd && m != nil && !strings.HasPrefix(m[2], "\"") {
+			q, _ := json.Marshal(m[2])
+			l = m[1] + unescapeHTML.Replace(string(q))
+		}
+		lines[i] = l
+	}
+	return strings.Join(lines, "\n")
+}
+
+var reListItem = regexp.MustCompile(`^(\s*- )(.*\S)\s*$`)
+
+// json.Marshal writes < > & as codes
+var unescapeHTML = strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&")
+
+// stopAppsOn stops the apps that live below a folder.
+func stopAppsOn(folder string) {
+	for _, base := range appBases() {
+		if !strings.HasPrefix(base, folder+"/") {
+			continue
+		}
+		ents, _ := os.ReadDir(base)
+		for _, e := range ents {
+			dir := filepath.Join(base, e.Name())
+			if exists(filepath.Join(dir, "compose.yml")) {
+				c := compose(e.Name(), dir, "down")
+				run(2*time.Minute, c[0], c[1:]...)
+			}
 		}
 	}
 }
@@ -723,9 +810,14 @@ func apiAppComposeSave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, msg)
 		return
 	}
-	j := startJob("Apply "+req.Name, func(j *Job) error {
+	j := appJob(req.Name, "Apply "+req.Name, func(j *Job) error {
 		return j.compose(req.Name, dir, "up", "-d", "--remove-orphans")
 	})
+	if j == nil {
+		undo()
+		fail(w, 400, errAppBusy.Error())
+		return
+	}
 	ok(w, j)
 }
 
@@ -769,8 +861,25 @@ func setAppsPath(in string) (string, error) {
 		return "", err
 	}
 	giveToShares(p, true)
-	withState(func(s *State) error { s.Settings.AppsPath = p; return nil })
+	withState(func(s *State) error {
+		old := s.Settings.AppsPath
+		s.Settings.AppsPath = p
+		// keep the earlier folder in view, as long as there are apps in it
+		keep := []string{}
+		for _, d := range append([]string{old}, s.Settings.AppsOld...) {
+			if d != "" && d != p && hasApps(d) && !slices.Contains(keep, d) {
+				keep = append(keep, d)
+			}
+		}
+		s.Settings.AppsOld = keep
+		return nil
+	})
 	return p, nil
+}
+
+func hasApps(d string) bool {
+	m, _ := filepath.Glob(filepath.Join(d, "*", "compose.yml"))
+	return len(m) > 0 || !exists(d) // not there now: its pool may come back
 }
 
 var rePortLine = regexp.MustCompile(`(?m)^\s*-\s*"?(?:(\d+\.\d+\.\d+\.\d+):)?(\d{1,5}):\d{1,5}(/(tcp|udp))?"?\s*$`)

@@ -121,7 +121,7 @@ func apiVMSnapshotAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, 400, lastLines(o, 2))
+		fail(w, 400, plainVM(o))
 		return
 	}
 	ok(w, nil)
@@ -150,7 +150,13 @@ func apiVMClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newDir := filepath.Join(filepath.Dir(dir), req.NewName)
+	low := strings.ToLower(req.NewName)
+	if _, busy := vmCreating.LoadOrStore(low, true); busy {
+		fail(w, 400, "a VM with this name exists")
+		return
+	}
 	j := startJob("Clone VM "+req.Name, func(j *Job) error {
+		defer vmCreating.Delete(low)
 		makeVMDir(newDir)
 		return j.exec("virt-clone", "--connect", "qemu:///system", "--original", req.Name, "--name", req.NewName,
 			"--file", filepath.Join(newDir, "disk0.qcow2"))
@@ -309,7 +315,7 @@ func apiVMDevice(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "--live") // USB can be plugged in while the VM runs
 	}
 	if o, err := virsh(args...); err != nil {
-		fail(w, 400, lastLines(o, 2))
+		fail(w, 400, plainVM(o))
 		return
 	}
 	ok(w, nil)

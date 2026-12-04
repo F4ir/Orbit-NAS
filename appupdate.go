@@ -175,12 +175,12 @@ func checkAppUpdates() {
 }
 
 func isOrbitApp(name string) bool {
-	base := readState().Settings.AppsPath
-	return base != "" && exists(filepath.Join(base, name, "compose.yml"))
+	d := appHome(name)
+	return d != "" && exists(filepath.Join(d, "compose.yml"))
 }
 
 func appMetaPath(name string) string {
-	return filepath.Join(readState().Settings.AppsPath, name, ".app.json")
+	return filepath.Join(appHome(name), ".app.json")
 }
 
 func readAppMeta(name string) appMeta {
@@ -230,12 +230,20 @@ func updateApp(name string) *Job {
 	if err != nil {
 		return nil
 	}
-	return startJob("Update "+name, func(j *Job) error {
+	return appJob(name, "Update "+name, func(j *Job) error {
+		// an app that is off stays off
+		c := compose(name, dir, "ps", "-q", "--status", "running")
+		o, err := run(30*time.Second, c[0], c[1:]...)
+		off := err == nil && strings.TrimSpace(o) == ""
 		prepareUndo(j, name, dir)
 		if err := j.compose(name, dir, "pull"); err != nil {
 			return err
 		}
-		if err := j.compose(name, dir, "up", "-d", "--remove-orphans"); err != nil {
+		up := []string{"up", "-d", "--remove-orphans"}
+		if off {
+			up[1] = "--no-start"
+		}
+		if err := j.compose(name, dir, up...); err != nil {
 			return err
 		}
 		j.exec("docker", "image", "prune", "-f")

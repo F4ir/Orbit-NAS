@@ -6,6 +6,7 @@ Pages.vms = {
   async show(el) {
     let r;
     try { r = await api('vms'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
+    if (!el.isConnected) return;
     this.data = r;
     if (r.container) { render(el, emptyState('monitor', t('Not available in a container'), t('Virtual machines need direct access to the processor. Make them in Proxmox instead.'))); return; }
     if (!r.installed || !r.active) {

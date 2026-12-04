@@ -20,7 +20,7 @@ const App = {
 
   async start() {
     try { this.hello = await api('hello', undefined, { noAuth: true }); }
-    catch (e) { $('#boot').innerHTML = `<div class="empty"><b>${esc(e.message)}</b></div>`; return; }
+    catch (e) { $('#boot').innerHTML = `<div class="empty"><b>${esc(e.message)}</b></div>`; setTimeout(() => location.reload(), 5000); return; }
     setLang(this.hello.lang || (navigator.language || 'en').slice(0, 2));
     applyLook(this.hello.theme || 'dark', this.hello.accent || 'violet');
     document.title = (this.hello.hostname || BRAND) + ' - ' + BRAND;
@@ -39,6 +39,12 @@ const App = {
   },
 
   showLogin() {
+    // several requests can find out at the same time: do not wipe what is being typed
+    if (!$('#auth').hidden && $('#loginForm')) return;
+    clearInterval(this.refreshTimer);
+    this.loggedIn = false;
+    [...$('#modalRoot').children].reverse().forEach(m => m.closeModal && m.closeModal());
+    $$('.pop-menu').forEach(m => m.remove());
     const c = this.authCard(`<h2>${t('Welcome back')}</h2><p class="sub">${t('Log in to manage your NAS.')}</p>
       <form id="loginForm">
         ${field(t('Username'), '<input type="text" id="lu" autocomplete="username" autocapitalize="off">')}
@@ -111,7 +117,8 @@ const App = {
   },
 
   showShell() {
-    $('#auth').hidden = true; $('#shell').hidden = false;
+    this.loggedIn = true;
+    $('#authCard').innerHTML = ''; $('#auth').hidden = true; $('#shell').hidden = false;
     $('#brandName').textContent = BRAND;
     $('#brandLogo').innerHTML = logoSVG(36);
     $('#hostName').textContent = this.hello.hostname;
@@ -195,7 +202,7 @@ const App = {
     holder.prepend(box);
     try { await Pages[page].show(box); }
     catch (e) {
-      if (this.page !== page || !box.isConnected) return;
+      if (e.stale || this.page !== page || !box.isConnected) return;
       render(box, emptyState('alert', t('This page could not be loaded'), esc(tErr(e.message || String(e))), `<button class="btn" id="pgRetry"><i data-i="refresh"></i>${t('Try again')}</button>`));
       $('#pgRetry').onclick = () => this.safeShow(page);
     }
@@ -204,8 +211,29 @@ const App = {
   actions(html) { const a = $('#pageActions'); a.innerHTML = html; hydrateIcons(a); return a; },
   every(ms, fn) { clearInterval(this.refreshTimer); this.refreshTimer = setInterval(() => { if (!document.hidden) fn(); }, ms); },
   reload() { this.safeShow(this.page); },
+  // the NAS cannot be reached (restart, cable): say so once and go on when it is back
+  lost() {
+    if (this.isLost || !this.loggedIn) return;
+    this.isLost = true;
+    const bar = document.createElement('div');
+    bar.className = 'lost-bar';
+    bar.innerHTML = `<span class="spinner sm"></span><b>${t('Cannot reach the NAS')}</b><span>${t('Trying again...')}</span>`;
+    document.body.appendChild(bar);
+    const again = async () => {
+      try { this.hello = await api('hello', undefined, { noAuth: true, quiet: true }); } catch (e) { setTimeout(again, 3000); return; }
+      this.isLost = false; bar.remove();
+      if (this.hello.setup || !this.hello.user) { location.reload(); return; }
+      Jobs.poll();
+      if (!$('#modalRoot').children.length) this.reload(); // a window that is open keeps what was typed
+    };
+    setTimeout(again, 3000);
+  },
 };
 
-function render(el, html) { el.innerHTML = html; hydrateIcons(el); return el; }
+// a slow page that is done after you went to another page stops here: it may not touch the new page
+function render(el, html) {
+  if (!el || (el.classList.contains('page-box') && !el.isConnected)) throw Object.assign(new Error('stale'), { stale: true });
+  el.innerHTML = html; hydrateIcons(el); return el;
+}
 
 App.start();

@@ -193,6 +193,7 @@ func apiSetup(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "setup already done")
 		return
 	}
+	req.User = cleanUser(req.User)
 	if !reUser.MatchString(req.User) {
 		fail(w, 400, "username: lowercase letters, numbers, - and _ only")
 		return
@@ -230,11 +231,15 @@ func apiSetup(w http.ResponseWriter, r *http.Request) {
 	ok(w, nil)
 }
 
+// cleanUser: a phone types a capital or a space by itself.
+func cleanUser(u string) string { return strings.ToLower(strings.TrimSpace(u)) }
+
 func apiLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct{ User, Password, Code string }
 	if !decode(w, r, &req) {
 		return
 	}
+	req.User = cleanUser(req.User)
 	ip := clientIP(r)
 	if d := lockedOut(ip); d > 0 {
 		fail(w, 429, "too many attempts, try again in "+d.Round(time.Second).String())

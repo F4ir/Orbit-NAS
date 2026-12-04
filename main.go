@@ -18,7 +18,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.8.2"
+	Version = "0.8.3"
 	dataDir = "/var/lib/nasos"
 )
 
@@ -109,6 +109,9 @@ func main() {
 		}
 	}
 	go applySpindown()
+	if !*dev {
+		go protectMounts()
+	}
 
 	mux := http.NewServeMux()
 	registerAPI(mux)
@@ -151,8 +154,14 @@ func main() {
 		Handler:           httpsRedirect(*tlsAddr, handler),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	log.Printf("nasos %s listening on %s (https %s)", Version, *addr, *tlsAddr)
-	log.Fatal(srv.ListenAndServe())
+	l, used, err := listenWeb(*addr, ":80", ":8080", ":8090")
+	if err != nil {
+		log.Fatal(err)
+	}
+	// the screen of the NAS shows the address with this port
+	os.WriteFile("/run/orbit-web", []byte(used[strings.LastIndex(used, ":")+1:]+"\n"), 0644)
+	log.Printf("nasos %s listening on %s (https %s)", Version, used, *tlsAddr)
+	log.Fatal(srv.Serve(l))
 }
 
 func noCache(h http.Handler) http.Handler {

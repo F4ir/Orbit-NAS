@@ -11,7 +11,7 @@ async function api(path, body, opts = {}) {
   if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
   let r;
   try { r = await fetch('/api/' + path, init); }
-  catch (e) { throw new Error(t('Cannot reach the NAS')); }
+  catch (e) { if (!opts.quiet) App.lost(); throw new Error(t('Cannot reach the NAS')); }
   let data = null;
   try { data = await r.json(); } catch (e) { }
   if (r.status === 401 && !opts.noAuth) { App.showLogin(); throw new Error(t('Please log in')); }
@@ -65,7 +65,7 @@ function toast(msg, kind = 'good') {
 }
 
 // an action that failed without its own message still tells the user
-window.addEventListener('unhandledrejection', e => { if (e.reason && e.reason.message) toast(e.reason.message, 'bad'); });
+window.addEventListener('unhandledrejection', e => { if (e.reason && e.reason.stale) { e.preventDefault(); return; } if (e.reason && e.reason.message) toast(e.reason.message, 'bad'); });
 
 // run an async action on a button with a spinner and error toast
 async function busy(btn, fn) {
@@ -73,7 +73,7 @@ async function busy(btn, fn) {
   const old = btn ? btn.innerHTML : '';
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner sm"></span>'; }
   try { return await fn(); }
-  catch (e) { toast(e.message, 'bad'); }
+  catch (e) { if (!e.stale) toast(e.message, 'bad'); }
   finally { if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = old; } }
 }
 
@@ -90,8 +90,16 @@ function modal({ title, body, foot, size, onClose, icon: ic }) {
   // Esc closes only the window on top, not every window under it
   const onKey = e => { if (e.key === 'Escape' && $('#modalRoot').lastElementChild === bg) { e.stopImmediatePropagation(); close(); } };
   document.addEventListener('keydown', onKey);
+  // Enter in a field is the same as the main button (a field with its own Enter comes first)
+  bg.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || !e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=file])')) return;
+    e.preventDefault();
+    const b = $('.modal-foot .btn.primary:not([disabled]):not([hidden]), .modal-foot #cfOk:not([disabled])', bg);
+    if (b) b.click();
+  });
   bg.closeModal = close; bg.ofPage = typeof App === 'undefined' ? null : App.page;
-  bg.addEventListener('mousedown', e => { if (e.target === bg) bg.dataset.down = 1; });
+  const opened = Date.now(); // the second click of a double click may not close it again
+  bg.addEventListener('mousedown', e => { if (e.target === bg && Date.now() - opened > 500) bg.dataset.down = 1; });
   bg.addEventListener('mouseup', e => { if (e.target === bg && bg.dataset.down) close(); delete bg.dataset.down; });
   $$('[data-close]', bg).forEach(b => b.onclick = close);
   $('#modalRoot').appendChild(bg);
@@ -192,6 +200,7 @@ function pickPath(cur, ext, cb) {
       if (!n || n.includes('/') || n.includes('\\')) return;
       cb(cur + '/' + n); m.close();
     };
+    m.$('#fpNew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); m.$('#fpMk').click(); } };
     m.$('#fpOk').onclick = () => { cb(cur); m.close(); };
   }
   load(cur);
@@ -225,7 +234,8 @@ function accentColor() { return getComputedStyle(document.documentElement).getPr
 const Jobs = {
   list: [], timer: null, open: {}, waiters: {},
   async poll() {
-    try { this.list = await api('jobs'); } catch (e) { return; }
+    clearTimeout(this.timer);
+    try { this.list = await api('jobs'); } catch (e) { if (App.loggedIn) this.timer = setTimeout(() => this.poll(), 5000); return; }
     const running = this.list.filter(j => j.status === 'running').length;
     const c = $('#jobsCount'); c.hidden = !running; c.textContent = running;
     for (const j of this.list) {

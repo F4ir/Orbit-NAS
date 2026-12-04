@@ -89,7 +89,12 @@ func startJob(title string, f func(j *Job) error) *Job {
 	jobMu.Unlock()
 	go func() {
 		if err := f(j); err != nil {
-			j.line("ERROR: " + err.Error())
+			var ex *exec.ExitError
+			if errors.As(err, &ex) {
+				j.line("This did not work, see the lines above.")
+			} else {
+				j.line("ERROR: " + plainErr(err))
+			}
 			j.finish("failed")
 			return
 		}

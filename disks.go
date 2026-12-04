@@ -187,7 +187,7 @@ func listDisks() []Disk {
 					disk.Usage = "system"
 				}
 			}
-			stale := p.Fstype == "zfs_member" && members[p.Name] == "" && members[d.Name] == "" && (p.Label == "" || imported[p.Label])
+			stale := p.Fstype == "zfs_member" && members[p.Name] == "" && members[d.Name] == "" && (p.Label == "" || imported[p.Label] || destroyedPool(p.Path))
 			if stale && disk.Usage != "system" {
 				disk.FS = "zfs (old)"
 			} else if p.Fstype == "zfs_member" || members[p.Name] != "" {
@@ -357,6 +357,36 @@ func apiDiskWipe(w http.ResponseWriter, r *http.Request) {
 	ok(w, nil)
 }
 
+var (
+	destroyedMu   sync.Mutex
+	destroyedPart = map[string]bool{} // partition -> its pool was deleted
+	destroyedAt   time.Time
+)
+
+// destroyedPool tells that the ZFS pool on this partition was deleted: the disk is free again.
+func destroyedPool(part string) bool {
+	destroyedMu.Lock()
+	defer destroyedMu.Unlock()
+	if time.Since(destroyedAt) > time.Minute {
+		destroyedPart, destroyedAt = map[string]bool{}, time.Now()
+	}
+	v, known := destroyedPart[part]
+	if !known {
+		o, _ := run(10*time.Second, "zdb", "-l", part)
+		v = reDestroyed.MatchString(o)
+		destroyedPart[part] = v
+	}
+	return v
+}
+
+func forgetDestroyed() {
+	destroyedMu.Lock()
+	destroyedAt = time.Time{}
+	destroyedMu.Unlock()
+}
+
+var reDestroyed = regexp.MustCompile(`(?m)^ {4}state: 2$`)
+
 func wipeDisk(dev string) error {
 	for _, p := range lsblk() {
 		if p.Path == dev {
@@ -404,7 +434,7 @@ func apiDiskFormat(w http.ResponseWriter, r *http.Request) {
 	mnt := "/mnt/" + req.Label
 	if _, err := os.Stat(mnt); err == nil {
 		if ents, _ := os.ReadDir(mnt); len(ents) > 0 {
-			fail(w, 400, mnt+" already exists")
+			fail(w, 400, "this name is already taken")
 			return
 		}
 	}
@@ -450,10 +480,12 @@ func apiDiskFormat(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		os.Chmod(mnt, 0777)
-		return withState(func(s *State) error {
+		err := withState(func(s *State) error {
 			s.Mounts = append(s.Mounts, Mount{UUID: uuid, FS: req.FS, Label: req.Label, Path: mnt, Device: d.ID})
 			return nil
 		})
+		protectMounts()
+		return err
 	})
 	ok(w, j)
 }
@@ -532,7 +564,7 @@ func apiDiskUnmount(w http.ResponseWriter, r *http.Request) {
 		s.Mounts = keep
 		return nil
 	})
-	os.Remove(m.Path)
+	removeMountFolder(m.Path)
 	ok(w, nil)
 }
 

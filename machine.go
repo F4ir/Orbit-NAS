@@ -2,9 +2,12 @@ package main
 
 import (
 	"fmt"
+	"log"
+	"net"
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -123,6 +126,12 @@ func apiMachineSave(w http.ResponseWriter, r *http.Request) {
 				fail(w, 400, "port must be 1-65535")
 				return
 			}
+			if *req.SSHPort != port {
+				if err := portFree(*req.SSHPort); err != nil {
+					fail(w, 400, err.Error())
+					return
+				}
+			}
 			port = *req.SSHPort
 		}
 		if req.SSHPassword != nil {
@@ -138,13 +147,31 @@ func apiMachineSave(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "ssh settings not valid: "+o)
 			return
 		}
-		run(30*time.Second, "systemctl", "restart", "ssh")
+		if _, err := run(10*time.Second, "systemctl", "is-active", "--quiet", "ssh"); err == nil { // not when SSH is off
+			run(30*time.Second, "systemctl", "restart", "ssh")
+		}
 	}
 	if req.SSH != nil {
 		setService("ssh", *req.SSH)
 	}
 	restart := false
 	if req.HTTPPort != nil || req.HTTPSPort != nil {
+		st := readState().Settings
+		for _, x := range []struct {
+			new      *int
+			now, def int
+		}{{req.HTTPPort, st.HTTPPort, 80}, {req.HTTPSPort, st.HTTPSPort, 443}} {
+			if x.now == 0 {
+				x.now = x.def
+			}
+			if x.new == nil || *x.new == x.now || !validPort(*x.new) {
+				continue
+			}
+			if err := portFree(*x.new); err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
+		}
 		err := withState(func(s *State) error {
 			if req.HTTPPort != nil {
 				if !validPort(*req.HTTPPort) {
@@ -158,7 +185,14 @@ func apiMachineSave(w http.ResponseWriter, r *http.Request) {
 				}
 				s.Settings.HTTPSPort = *req.HTTPSPort
 			}
-			if s.Settings.HTTPPort != 0 && s.Settings.HTTPPort == s.Settings.HTTPSPort {
+			h, t := s.Settings.HTTPPort, s.Settings.HTTPSPort
+			if h == 0 {
+				h = 80
+			}
+			if t == 0 {
+				t = 443
+			}
+			if h == t {
 				return fmt.Errorf("http and https need different ports")
 			}
 			return nil
@@ -190,6 +224,45 @@ func apiMachineSave(w http.ResponseWriter, r *http.Request) {
 			run(10*time.Second, "systemd-run", "--on-active=1", "--unit=nasos-restart-"+randHex(3), "systemctl", "restart", "nasos")
 		}()
 	}
+}
+
+// browsers refuse to open a page on these ports
+var browserPorts = []int{1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 445, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080}
+
+// portFree tells why a port cannot be used: a wrong port makes the NAS unreachable.
+func portFree(p int) error {
+	if slices.Contains(browserPorts, p) {
+		return fmt.Errorf("this port cannot be used, choose another")
+	}
+	l, err := net.Listen("tcp", fmt.Sprintf(":%d", p))
+	if err != nil {
+		return fmt.Errorf("this port is already in use, choose another")
+	}
+	l.Close()
+	return nil
+}
+
+// listenWeb opens the port of the web page. When that fails (another program took it) it
+// tries the normal ports, so the page always stays reachable.
+func listenWeb(addr string, others ...string) (net.Listener, string, error) {
+	var first error
+	for _, a := range append([]string{addr}, others...) {
+		for try := 0; try < 3; try++ {
+			l, err := net.Listen("tcp", a)
+			if err == nil {
+				return l, a, nil
+			}
+			if first == nil {
+				first = err
+			}
+			if a != addr {
+				break
+			}
+			time.Sleep(2 * time.Second) // the old Orbit may still be closing
+		}
+		log.Printf("cannot use %s: %v", a, first)
+	}
+	return nil, "", first
 }
 
 // hdparm -S value for minutes of idle time before a disk spins down.
