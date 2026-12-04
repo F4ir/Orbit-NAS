@@ -289,6 +289,9 @@ func smbConf(s State) string {
    max log size = 1000
    log level = 1
    ea support = yes
+   # Windows keeps a folder list while it has a directory lease. Samba does not end that lease
+   # for changes made on the NAS itself (web page, apps), so Explorer showed them minutes late.
+   smb3 directory leases = no
    vfs objects = catia fruit streams_xattr
    fruit:metadata = stream
    fruit:model = MacSamba

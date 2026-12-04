@@ -1,5 +1,6 @@
 #!/bin/sh
 # Start the Orbit installer screen (see ui/). It draws over the Debian installer.
+# The ISO boots with fb=false: else Debian draws with bterm straight on the screen, through Orbit.
 modprobe -q evdev 2>/dev/null || true
 mkdir -p /tmp/orbit
 if command -v setsid >/dev/null 2>&1; then

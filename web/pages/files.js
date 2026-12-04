@@ -87,6 +87,14 @@ Pages.files = {
       this.upload(out);
     };
     this.bar();
+    // what changes on the NAS (from a computer, an app) shows up here by itself
+    App.every(4000, async () => {
+      if (this.sel.size || this.clip || $('#modalRoot').children.length || $('.pop-menu') || !el.isConnected) return;
+      try {
+        const x = await api('files?path=' + encodeURIComponent(this.path));
+        if (x.path === this.data.path && JSON.stringify(x.entries) !== JSON.stringify(this.data.entries)) this.load();
+      } catch (e) { }
+    });
   },
   hash: p => '#files/' + encodeURIComponent(p).replace(/%2F/g, '/'),
   // the back button of the browser goes to the folder before

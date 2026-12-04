@@ -136,6 +136,8 @@ func run() {
 			fmt.Println("orbit-ui stopped:", r)
 		}
 	}()
+	// an own console: the Debian installer on console 1 cannot draw through Orbit
+	fb.vt = 6
 	fb.Graphics(true)
 	os.WriteFile(dir+"/ui-ok", []byte(strconv.Itoa(os.Getpid())), 0644)
 	a := &App{c: newCanvas(fb.w, fb.h), dir: dir, screen: "prep", feed: newFeed(), t0: time.Now()}
@@ -162,6 +164,7 @@ func run() {
 			if a.details {
 				continue
 			}
+			fb.Keep() // two cheap checks, every frame
 			if a.poll() {
 				dirty = true
 			}
