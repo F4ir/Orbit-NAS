@@ -18,7 +18,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.9.0"
+	Version = "0.9.1"
 	dataDir = "/var/lib/nasos"
 )
 
@@ -132,6 +132,8 @@ func main() {
 	if !*dev {
 		go migrateShares()
 		go fixBins()
+		go backupLoop()
+		go func() { time.Sleep(5 * time.Second); applyISCSI() }() // after the pools
 		// a new version can write the Samba settings better: use them right after an update
 		go func() {
 			if b, err := os.ReadFile("/etc/samba/smb.conf"); err == nil && strings.HasPrefix(string(b), "# Managed by the NAS") && string(b) != smbConf(readState()) {

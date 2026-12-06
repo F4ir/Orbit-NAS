@@ -23,6 +23,7 @@ Pages.system = {
       ${FEAT.network ? `<div class="card"><h3><i data-i="clock"></i>${t('Time')}</h3><div id="syTime"><div class="spinner sm"></div></div></div>
       <div class="card"><h3><i data-i="key"></i>${t('Remote access')}</h3><div id="syRemote"><div class="spinner sm"></div></div></div>` : ''}
       <div class="card"><h3><i data-i="linux"></i>${t('Linux login')}</h3><div id="syLinux"><div class="spinner sm"></div></div></div>
+      ${FEAT.disks ? `<div class="card"><h3><i data-i="undo"></i>${t('Settings backup')}</h3><div id="syBackup"><div class="spinner sm"></div></div></div>` : ''}
       <div class="card"><h3><i data-i="shield"></i>${t('About')}</h3>
         <dl class="kv"><dt>${t('Version')}</dt><dd>${BRAND} ${esc(s.version)}</dd><dt>${t('Based on')}</dt><dd>${esc(s.os)}</dd><dt>Kernel</dt><dd>${esc(s.kernel)}</dd></dl>
       </div>
@@ -31,6 +32,7 @@ Pages.system = {
     style.textContent = '.acc-dot{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;outline:2px solid transparent;outline-offset:2px}.acc-dot.on{outline-color:var(--text)}';
     el.appendChild(style);
     Pages.system.linux();
+    Pages.system.backup();
     $('#syLang').value = LANG;
     $('#syLang').onchange = async e => { await api('system', { lang: e.target.value }); setLang(e.target.value); App.hello.lang = e.target.value; App.showShell(); };
     $$('[data-th]', el).forEach(b => b.onclick = async () => {
@@ -366,3 +368,60 @@ Pages.logs = {
     $('#lgUnit').onchange = loadLog; loadLog().catch(() => { });
   }
 };
+
+// ---------- settings backup: a copy of all settings ----------
+Pages.system.backup = async function () {
+  const box = $('#syBackup');
+  if (!box) return;
+  let r;
+  try { r = await api('settings/backups'); } catch (e) { box.textContent = e.message; return; }
+  if (!box.isConnected) return;
+  const last = r.copies[0];
+  render(box, `<p class="muted" style="margin-top:0">${t('Every night Orbit keeps a copy of all settings on your pool: shares, people, apps, VMs and more. After a new install Orbit finds it and puts everything back. Your files are not in it, they stay on the pool.')}</p>
+    <div class="row wrap" style="margin-bottom:10px">${last ? `<span class="pill good"><span class="dot good"></span>${t('Last copy')}: ${fmtDate(last.created)}</span>` : `<span class="pill warn"><span class="dot warn"></span>${t('No copy yet, the first one is made in a few minutes')}</span>`}</div>
+    <div class="row wrap"><button class="btn" id="bkDown"><i data-i="download"></i>${t('Download a copy')}</button><button class="btn" id="bkRest"><i data-i="undo"></i>${t('Put settings back')}</button></div>`);
+  $('#bkDown').onclick = () => {
+    const m = modal({ title: t('Download a copy'), icon: 'download',
+      body: `<p class="muted" style="margin-top:0">${t('The file holds the passwords of your people, so it is locked. Choose a password, you need it to put the settings back.')}</p>
+        ${field(t('Password'), '<input type="password" id="bkPw" autocomplete="new-password">', t('At least 8 characters.'))}${field(t('Password again'), '<input type="password" id="bkPw2" autocomplete="new-password">')}`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="bkOk">${t('Download')}</button>` });
+    m.$('#bkOk').onclick = () => busy(m.$('#bkOk'), async () => {
+      if (m.$('#bkPw').value !== m.$('#bkPw2').value) throw new Error(t('The passwords are not the same'));
+      const res = await fetch('/api/settings/backups/download', { method: 'POST', headers: { 'X-Nas': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ password: m.$('#bkPw').value }) });
+      if (!res.ok) { let e = res.statusText; try { e = (await res.json()).error; } catch (x) { } throw new Error(tErr(e)); }
+      const blob = await res.blob(), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = (res.headers.get('Content-Disposition') || '').split('filename="')[1]?.replace('"', '') || 'orbit-settings.orbit';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      m.close(); toast(t('Downloaded'));
+    });
+  };
+  $('#bkRest').onclick = () => restoreSettings(r.copies, false);
+};
+
+// choose a copy (from the pools or a file) and put it back; also used by the first setup
+function restoreSettings(copies, setup) {
+  const m = modal({ title: t('Put settings back'), icon: 'undo', size: 'lg',
+    body: `${copies.length ? `<div class="sub-h">${t('Copies on your disks')}</div><div class="people">${copies.map((c, i) => `<label class="row" style="cursor:pointer"><input type="radio" name="bkC" value="${i}" ${i ? '' : 'checked'}><b>${esc(c.hostname)}</b><span class="muted small">${fmtDate(c.created)} · ${esc(c.pool)} · Orbit ${esc(c.version)}</span></label>`).join('')}
+        <label class="row" style="cursor:pointer"><input type="radio" name="bkC" value="file"><b>${t('A downloaded file')}</b></label></div>`
+      : `<p class="muted" style="margin-top:0">${t('No copies were found on the disks. Choose a downloaded file.')}</p><input type="radio" name="bkC" value="file" checked hidden>`}
+      <div id="bkFile" class="mt" ${copies.length ? 'hidden' : ''}>${field(t('Settings file'), '<input type="file" id="bkF" accept=".orbit">')}${field(t('Password of the file'), '<input type="password" id="bkFp" autocomplete="off">')}</div>
+      <div class="alert warn mt"><i data-i="alert"></i><div>${t('Shares, people, apps, VMs and the admin account become as they were in the copy. Afterwards you log in with the name and password of that time.')}</div></div>`,
+    foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="bkGo">${t('Put back')}</button>` });
+  const pick = () => (m.$('input[name=bkC]:checked') || {}).value;
+  m.$$('input[name=bkC]').forEach(x => x.onchange = () => { m.$('#bkFile').hidden = pick() !== 'file'; });
+  m.$('#bkGo').onclick = () => busy(m.$('#bkGo'), async () => {
+    let job;
+    if (pick() === 'file') {
+      const f = m.$('#bkF').files[0];
+      if (!f) throw new Error(t('Choose a settings file'));
+      const fd = new FormData(); fd.append('file', f); fd.append('password', m.$('#bkFp').value);
+      const res = await fetch('/api/settings/restore', { method: 'POST', headers: { 'X-Nas': '1' }, body: fd });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(tErr(d.error || res.statusText));
+      job = d;
+    } else job = await api('settings/restore', { file: copies[+pick()].file }, { noAuth: setup });
+    m.close();
+    if (setup) { App.restoreWait(); return; }
+    if (await runJob(Promise.resolve(job), t('Settings are back'))) { toast(t('Log in again')); setTimeout(() => location.reload(), 2500); }
+  });
+}

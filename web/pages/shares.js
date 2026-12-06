@@ -49,6 +49,7 @@ Pages.shares = {
           || `<p class="muted small" style="margin:12px 4px 4px">${t('Send a file to someone without an account. Make a link in Files, in the menu of a file or folder.')} <a href="#files">${t('Open Files')}</a></p>`}
         </div>
       </div>`);
+    if (FEAT.disks) { const ib = document.createElement('div'); ib.className = 'card tight mt'; ib.id = 'sec-iscsi'; el.appendChild(ib); ISCSI.load(ib); }
     const stop = (b, f) => b.onclick = e => { e.stopPropagation(); f(e); };
     $$('[data-e]', el).forEach(b => b.onclick = () => this.edit(r.shares[b.dataset.e]));
     $$('[data-c]', el).forEach(b => stop(b, () => this.connect(r.shares[b.dataset.c])));
@@ -183,6 +184,75 @@ Pages.shares = {
       m.close(); toast(t('Saved')); App.reload();
     });
   }
+};
+
+// ---------- iSCSI: a disk over the network ----------
+const ISCSI = {
+  async load(box) {
+    let r;
+    try { r = await api('iscsi'); } catch (e) { box.remove(); return; }
+    if (!r.available || !box.isConnected) { box.remove(); return; }
+    this.data = r;
+    const head = `<div class="card-h"><h3><i data-i="disk"></i>${t('Disks over the network (iSCSI)')}</h3>${r.installed ? `<button class="btn sm" id="isNew"><i data-i="plus"></i>${t('New disk')}</button>` : ''}</div>`;
+    if (!r.installed) {
+      render(box, head + `<div class="list-item"><div class="ic"><i data-i="disk"></i></div><div class="main"><b>${t('A disk for one computer')}</b><small>${t('Windows sees it as its own disk, for example for games or programs that do not work on a shared folder.')}</small></div><button class="btn sm" id="isOn"><i data-i="power"></i>${t('Turn on')}</button></div>`);
+      $('#isOn', box).onclick = () => busy($('#isOn', box), async () => { if (await runJob(api('iscsi/enable', {}), t('iSCSI is on'))) App.reload(); });
+      return;
+    }
+    render(box, head + (r.disks.map((d, i) => `<div class="list-item click" data-ie="${i}"><div class="ic"><i data-i="disk"></i></div>
+        <div class="main"><b>${esc(d.name)} <span class="dim small">${d.sizeGB} GB</span>${d.password ? ` <span class="pill">${t('Password')}</span>` : ''}</b>
+          <small>${d.sessions.length ? `<span class="ok-t">${t('In use by')} ${esc(d.sessions.map(x => x.split(':').pop()).join(', '))}</span>` : t('Not connected')}${d.comment ? ' · ' + esc(d.comment) : ''}</small>
+          <small class="dim">${esc(d.pool)} · ${fmtBytes(d.used)} ${t('used')}${d.shared ? '' : ` · <span class="bad-t">${t('not shared, is the pool connected?')}</span>`}</small></div>
+        <button class="btn sm" data-ic="${i}"><i data-i="monitor"></i><span class="hide-s">${t('Connect')}</span></button><button class="icon-btn" data-im="${i}" title="${t('More')}"><i data-i="more"></i></button></div>`).join('')
+      || `<p class="muted small" style="margin:12px 4px 4px">${t('Windows sees it as its own disk, for example for games or programs that do not work on a shared folder.')}</p>`));
+    $('#isNew', box).onclick = () => this.edit(null);
+    const stop = (b, f) => b.onclick = e => { e.stopPropagation(); f(); };
+    $$('[data-ie]', box).forEach(b => b.onclick = () => this.edit(r.disks[b.dataset.ie]));
+    $$('[data-ic]', box).forEach(b => stop(b, () => this.connect(r.disks[b.dataset.ic])));
+    $$('[data-im]', box).forEach(b => stop(b, () => { const d = r.disks[b.dataset.im]; popMenu(b, [{ icon: 'edit', label: t('Edit'), run: () => this.edit(d) }, '-', { icon: 'trash', label: t('Delete'), danger: true, run: () => this.remove(d) }]); }));
+  },
+  async edit(d) {
+    const isNew = !d;
+    let pools = [];
+    if (isNew) { try { pools = (await api('pools')).pools; } catch (e) { } if (!pools.length) { toast(t('Make a pool first'), 'bad'); return; } }
+    const m = modal({
+      title: isNew ? t('New disk over the network') : t('Edit') + ' ' + d.name, icon: 'disk',
+      body: `<div class="grid g2">${field(t('Name'), `<input type="text" id="isName" value="${esc(d ? d.name : '')}" ${isNew ? '' : 'readonly'} autocapitalize="off" placeholder="games">`, isNew ? t('Lowercase letters, numbers and -') : '')}
+          ${field(t('Size (GB)'), `<input type="number" id="isSize" min="${d ? d.sizeGB : 1}" value="${d ? d.sizeGB : 100}">`, isNew ? '' : t('Can only get bigger.'))}</div>
+        ${isNew ? field(t('Pool'), `<select id="isPool">${pools.map(p => `<option value="${esc(p.name)}">${esc(p.name)} · ${fmtBytes(p.avail)} ${t('free')}</option>`).join('')}</select>`) : ''}
+        ${isNew ? sw('isThin', t('Use space only when needed'), t('Off: the whole size is kept free on the pool right away, so it can never be full.'), false) : ''}
+        ${sw('isPw', t('Password'), t('Only computers with this password can connect.'), d ? d.password : false)}
+        <div id="isPwBox" class="grid g2">${field(t('User name'), `<input type="text" id="isUser" value="${esc(d && d.user ? d.user : 'orbit')}" autocapitalize="off">`)}
+          ${field(t('Password'), `<input type="password" id="isSecret" autocomplete="new-password" placeholder="${d && d.password ? t('leave empty to keep') : ''}">`, t('12 to 16 characters, Windows asks this.'))}</div>
+        ${field(t('Description'), `<input type="text" id="isCom" value="${esc(d ? d.comment || '' : '')}">`, t('Optional'))}`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="isOk">${isNew ? t('Make disk') : t('Save')}</button>`
+    });
+    const upd = () => { m.$('#isPwBox').hidden = !m.$('#isPw').checked; };
+    m.$('#isPw').onchange = upd; upd();
+    m.$('#isOk').onclick = () => busy(m.$('#isOk'), async () => {
+      await api('iscsi', { name: m.$('#isName').value.trim(), new: isNew, pool: isNew ? m.$('#isPool').value : '', sizeGB: +m.$('#isSize').value, thin: isNew ? m.$('#isThin').checked : false,
+        user: m.$('#isPw').checked ? m.$('#isUser').value.trim() : '', password: m.$('#isSecret').value, comment: m.$('#isCom').value });
+      m.close(); toast(isNew ? t('Disk made') : t('Saved')); App.reload();
+    });
+  },
+  async remove(d) {
+    const c = await confirmBox({ title: t('Delete disk'), text: t('Everything on this disk is deleted for good. This cannot be undone.'), ok: t('Delete forever'), danger: true, typeName: d.name });
+    if (!c) return;
+    try { await api('iscsi/delete', { name: d.name, confirm: c }); toast(t('Deleted')); App.reload(); } catch (e) { toast(e.message, 'bad'); }
+  },
+  connect(d) {
+    const ip = (this.data.ips || [])[0] || location.hostname;
+    const step = (n, html) => `<div class="row" style="align-items:flex-start;margin-bottom:12px"><span class="pill acc" style="min-width:26px;justify-content:center">${n}</span><div>${html}</div></div>`;
+    modal({ title: t('Connect to {name}').replace('{name}', () => d.name), icon: 'monitor', size: 'lg', body: `
+      <div class="sub-h">Windows</div>
+      ${step(1, t('Press Start, type iSCSI and open iSCSI Initiator. Answer Yes if Windows asks to start the service.'))}
+      ${step(2, `${t('At Target, type this address and press Quick Connect:')}<div class="copy mono">${esc(ip)}</div>`)}
+      ${step(3, d.password ? `${t('Choose this disk, press Connect, then Advanced. Turn on CHAP log on and type the user name and password of the disk.')}<div class="copy mono">${esc(d.iqn || ('iqn.2025-01.nas.orbit:' + d.name))}</div>` : `${t('Choose this disk and press Connect:')}<div class="copy mono">iqn.2025-01.nas.orbit:${esc(d.name)}</div>`)}
+      ${step(4, t('The first time only: open Disk Management, Windows asks to set up the new disk. Then make a volume on it, it gets a drive letter.'))}
+      <div class="alert warn"><i data-i="alert"></i><div>${t('Use a disk on one computer at a time. Two computers at once damage the files on it.')}</div></div>
+      <p class="muted small">Linux: <span class="copy mono">iscsiadm -m discovery -t st -p ${esc(ip)}</span></p>`,
+      foot: `<button class="btn primary" data-close>${t('Close')}</button>` });
+  },
 };
 
 // people who can open the shared folders (the list is on the Sharing page)

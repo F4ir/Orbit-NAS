@@ -627,6 +627,10 @@ func apiPoolAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if n := iscsiOnPool(req.Pool); n != "" {
+			fail(w, 400, "iSCSI disk "+n+" is on this pool, remove it first")
+			return
+		}
 		stopAppsOn("/mnt/" + req.Pool)
 		if req.Action == "export" {
 			args = []string{"export", req.Pool}

@@ -323,7 +323,10 @@ func smbConf(s State) string {
 		if sh.RecycleBin {
 			// 0770: the first person who deletes something makes the bin. With Samba's 0700 only
 			// that person could use it, and files of everybody else were deleted for good.
-			b.WriteString("   recycle:repository = .recycle/%U\n   recycle:keeptree = yes\n   recycle:versions = yes\n   recycle:touch = yes\n   recycle:directory_mode = 0770\n   recycle:subdir_mode = 0770\n   veto files = /.recycle/\n")
+			b.WriteString("   recycle:repository = .recycle/%U\n   recycle:keeptree = yes\n   recycle:versions = yes\n   recycle:touch = yes\n   recycle:directory_mode = 0770\n   recycle:subdir_mode = 0770\n   veto files = /.recycle/.orbit/\n")
+		}
+		if !sh.RecycleBin {
+			b.WriteString("   veto files = /.orbit/\n") // the settings copies of Orbit
 		}
 		if sh.TimeMachine {
 			b.WriteString("   fruit:time machine = yes\n")

@@ -86,6 +86,7 @@ type State struct {
 	WakeDevices []WakeDevice `json:"wakeDevices,omitempty"`
 	Settings    Settings     `json:"settings"`
 	ShareRights int          `json:"shareRights,omitempty"` // see migrateShares
+	ISCSI       []ISCSIDisk  `json:"iscsi,omitempty"`
 }
 
 var (

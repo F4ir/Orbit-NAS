@@ -76,7 +76,8 @@ const App = {
       let html = '';
       if (st.step === 0) html = `${steps}<h2>${t('Welcome')}</h2><p class="sub">${t("Let's set up your NAS. This takes one minute.")}</p>
         ${field(t('Language'), `<select id="sLang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}
-        <button class="btn primary block" id="sNext">${t('Next')}</button>`;
+        <button class="btn primary block" id="sNext">${t('Next')}</button>
+        ${FEAT.disks || (this.hello.features || {}).disks ? `<button class="btn ghost block mt" id="sRestore"><i data-i="undo"></i>${t('I had Orbit before: put my settings back')}</button>` : ''}`;
       if (st.step === 1) html = `${steps}<h2>${t('Name your NAS')}</h2><p class="sub">${t('This name shows up on your computers in the network.')}</p>
         ${field(t('Name'), `<input type="text" id="sHost" value="${esc(st.hostname)}">`, t('Letters, numbers and - only.'))}
         <div class="err" id="serr"></div>
@@ -90,6 +91,10 @@ const App = {
       const c = this.authCard(html);
       if ($('#sLang')) { $('#sLang').value = st.lang; $('#sLang').onchange = e => { st.lang = e.target.value; setLang(st.lang); render(); }; }
       if ($('#sBack')) $('#sBack').onclick = () => { st.step--; render(); };
+      if ($('#sRestore')) $('#sRestore').onclick = () => busy($('#sRestore'), async () => {
+        const r = await api('settings/backups/find', {}, { noAuth: true });
+        restoreSettings(r.copies, true);
+      });
       const next = $('#sNext');
       next.onclick = async () => {
         if (st.step === 1) {
@@ -211,6 +216,15 @@ const App = {
   actions(html) { const a = $('#pageActions'); a.innerHTML = html; hydrateIcons(a); return a; },
   every(ms, fn) { clearInterval(this.refreshTimer); this.refreshTimer = setInterval(() => { if (!document.hidden) fn(); }, ms); },
   reload() { this.safeShow(this.page); },
+  // after putting settings back on a new install: wait until the admin is back, then log in
+  restoreWait() {
+    const c = this.authCard(`<h2>${t('Putting your settings back')}</h2><p class="sub">${t('This takes a minute. Then you log in with the name and password of before.')}</p><div class="spinner" style="margin:20px auto"></div>`);
+    const again = async () => {
+      try { const h = await api('hello', undefined, { noAuth: true, quiet: true }); if (!h.setup) { setTimeout(() => location.reload(), 4000); return; } } catch (e) { }
+      setTimeout(again, 2000);
+    };
+    again();
+  },
   // the NAS cannot be reached (restart, cable): say so once and go on when it is back
   lost() {
     if (this.isLost || !this.loggedIn) return;
