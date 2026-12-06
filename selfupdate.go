@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -150,6 +151,9 @@ func apiSelfUpdateRun(w http.ResponseWriter, r *http.Request) {
 		}
 		h := sha256.New()
 		n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, 200<<20))
+		if err == nil {
+			err = f.Sync() // on the disk before it replaces the old one: a power cut may not leave half a program
+		}
 		f.Close()
 		if err != nil {
 			os.Remove(tmp)
@@ -168,11 +172,12 @@ func apiSelfUpdateRun(w http.ResponseWriter, r *http.Request) {
 		}
 		// keep the old version for "nasos rollback"
 		if old, err := os.ReadFile(binPath); err == nil {
-			os.WriteFile(binPath+".old", old, 0755)
+			writeFileAtomic(binPath+".old", old, 0755)
 		}
 		if err := os.Rename(tmp, binPath); err != nil {
 			return err
 		}
+		syncDir(filepath.Dir(binPath))
 		j.line("installed, restarting the web interface")
 		// restart a moment later so this answer can still reach the browser
 		run(10*time.Second, "systemd-run", "--on-active=2", "--unit=nasos-restart-"+randHex(3), "systemctl", "restart", "nasos")
@@ -187,8 +192,13 @@ func rollback() error {
 	if err != nil {
 		return fmt.Errorf("there is no previous version")
 	}
-	if err := os.WriteFile(binPath+".new", old, 0755); err != nil {
-		return err
+	return writeFileAtomic(binPath, old, 0755)
+}
+
+// syncDir makes a rename in the folder stay after a power cut.
+func syncDir(d string) {
+	if f, err := os.Open(d); err == nil {
+		f.Sync()
+		f.Close()
 	}
-	return os.Rename(binPath+".new", binPath)
 }

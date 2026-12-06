@@ -65,7 +65,7 @@ Pages.system = {
 Pages.system.machine = async function () {
   let m;
   try { m = await api('machine'); } catch (e) { return; }
-  render($('#syTime'), `<div class="row" style="margin-bottom:12px">${m.timeSynced ? `<span class="pill good"><span class="dot good"></span>${t('Clock is in sync')}</span>` : `<span class="pill warn"><span class="dot warn"></span>${t('Clock not in sync')}</span>`}
+  render($('#syTime'), `<div class="row wrap" style="margin-bottom:12px">${m.timeSynced ? `<span class="pill good"><span class="dot good"></span>${t('Clock is in sync')}</span>` : `<span class="pill warn"><span class="dot warn"></span>${t('Clock not in sync')}</span>`}
       <span class="spacer"></span><button class="btn sm ghost" id="ntpNow"><i data-i="refresh"></i>${t('Sync now')}</button></div>
     ${field(t('Time servers (NTP)'), `<input type="text" id="ntpList" value="${esc(m.ntp)}" placeholder="pool.ntp.org">`, t('Empty = standard servers. More servers: separate with a space.'))}
     <button class="btn" id="ntpSave">${t('Save')}</button>`);
@@ -351,6 +351,7 @@ Pages.logs = {
     <div class="card mt"><h3><i data-i="logs"></i>${t('Logs')}<span class="right"><select id="lgUnit" style="height:32px;width:auto"><option value="">${t('Warnings and errors')}</option><option value="nasos">${BRAND}</option><option value="smbd">SMB</option><option value="nfs-server">NFS</option><option value="docker">Docker</option><option value="zfs-zed">ZFS</option><option value="smartmontools">${t('Disk health')}</option></select></span></h3><pre class="log" id="lgBody" style="max-height:420px"></pre></div>`);
     const loadSv = async () => {
       const sv = await api('services');
+      if (!el.isConnected) return;
       render($('#svBody'), sv.map(s => `<div class="list-item"><span class="dot ${s.active ? 'good' : ''}"></span><div class="main"><b>${esc(t(s.name))}</b><small class="mono">${esc(s.unit)}</small></div>
         <span class="pill ${s.active ? 'good' : ''}">${s.active ? t('Running') : t('Stopped')}</span>
         <button class="btn sm" data-sv="${s.id}" data-a="${s.active ? 'stop' : 'start'}">${s.active ? t('Stop') : t('Start')}</button>
@@ -360,8 +361,8 @@ Pages.logs = {
         await api('services', { id: b.dataset.sv, action: b.dataset.a }); await loadSv();
       }));
     };
-    loadSv().catch(e => $('#svBody').textContent = e.message);
-    const loadLog = async () => { const l = await api('logs?unit=' + encodeURIComponent($('#lgUnit').value)); const p = $('#lgBody'); p.textContent = l.join('\n') || t('(empty)'); p.scrollTop = p.scrollHeight; };
+    loadSv().catch(e => { const b = $('#svBody', el); if (b) b.textContent = e.message; });
+    const loadLog = async () => { const l = await api('logs?unit=' + encodeURIComponent($('#lgUnit').value)); if (!el.isConnected) return; const p = $('#lgBody'); p.textContent = l.join('\n') || t('(empty)'); p.scrollTop = p.scrollHeight; };
     $('#lgUnit').onchange = loadLog; loadLog().catch(() => { });
   }
 };

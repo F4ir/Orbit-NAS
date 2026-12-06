@@ -220,14 +220,18 @@ func apiNetworkSave(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "address must look like 192.168.1.10/24")
 			return
 		}
-		ip, _, err := net.ParseCIDR(req.Address)
-		if err != nil {
+		ip, ipn, err := net.ParseCIDR(req.Address)
+		if err != nil || ip.IsLoopback() || ip.IsMulticast() || ip.IsUnspecified() || !hostAddr(ip, ipn) {
 			fail(w, 400, "bad address")
 			return
 		}
 		newIP = ip.String()
 		if net.ParseIP(req.Gateway) == nil {
 			fail(w, 400, "bad gateway")
+			return
+		}
+		if gw := net.ParseIP(req.Gateway); !ipn.Contains(gw) || gw.Equal(ip) {
+			fail(w, 400, "the gateway must be in the same network as the address")
 			return
 		}
 		fmt.Fprintf(&b, "Address=%s\nGateway=%s\n", req.Address, req.Gateway)
@@ -362,4 +366,26 @@ func revertNet(p *pendingNet) {
 	run(30*time.Second, "netplan", "generate")
 	run(30*time.Second, "networkctl", "reload")
 	run(30*time.Second, "networkctl", "reconfigure", p.Iface)
+}
+
+// hostAddr is false for the first and last address of a network: those are for the network itself.
+func hostAddr(ip net.IP, n *net.IPNet) bool {
+	v4, ones := ip.To4(), 0
+	if v4 == nil {
+		return true
+	}
+	if ones, _ = n.Mask.Size(); ones >= 31 {
+		return true
+	}
+	zero, full := true, true
+	for i := range v4 {
+		host := v4[i] &^ n.Mask[i]
+		if host != 0 {
+			zero = false
+		}
+		if host != ^n.Mask[i] {
+			full = false
+		}
+	}
+	return !zero && !full
 }

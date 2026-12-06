@@ -6,7 +6,7 @@
 A=$'\e[95m'; B=$'\e[1m'; D=$'\e[2m'; G=$'\e[92m'; R=$'\e[91m'; Y=$'\e[93m'; N=$'\e[0m'
 LOG=/var/log/orbit-install.log
 
-ips() { ip -4 -o addr show scope global 2>/dev/null | awk '{ split($4, a, "/"); print a[1] }'; }
+ips() { ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth|virbr|tailscale)/ { split($4, a, "/"); print a[1] }'; }
 
 header() {
 	printf '\e[2J\e[H\n%s%s' "$A" "$B"
@@ -63,7 +63,8 @@ menu() {
 		header
 		printf '   %s%sOrbit is ready.%s Open this address in your browser:\n\n' "$G" "$B" "$N"
 		local any=""
-		for ip in $(ips); do printf '      %s%shttp://%s%s\n' "$B" "$A" "$ip" "$N"; any=1; done
+		local port; port=$(cat /run/orbit-web 2>/dev/null); [ "${port:-80}" = 80 ] && port="" || port=":$port"
+		for ip in $(ips); do printf '      %s%shttp://%s%s%s\n' "$B" "$A" "$ip" "$port" "$N"; any=1; done
 		[ -n "$any" ] || printf '      %sNo network yet. Is the cable connected?%s\n' "$Y" "$N"
 		printf '\n   %s1%s  Reset the admin password\n' "$A" "$N"
 		printf '   %s2%s  Change the password  %s(web page, network drives and Linux)%s\n' "$A" "$N" "$D" "$N"

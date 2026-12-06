@@ -129,7 +129,9 @@ func skipRights(root string) map[string]bool {
 			out[p] = true
 		}
 	}
-	add(readState().Settings.AppsPath)
+	for _, d := range appBases() {
+		add(d)
+	}
 	if virtInstalled() {
 		for _, v := range listVMs() {
 			for _, d := range v.Disks {
@@ -145,6 +147,9 @@ func skipRights(root string) map[string]bool {
 // rightsTree sets the rights on root and everything in it. It stops after max items
 // (0 = no limit) and then returns false.
 func rightsTree(root string, max int) (bool, int, error) {
+	if !insideMnt(root) {
+		return true, 0, fmt.Errorf("the folder must be on a pool or disk (under /mnt)")
+	}
 	shares := readState().Shares
 	if e := shareACL(shares, root); len(e) > 0 {
 		if err := setRights([]string{root}, true, e); err != nil {

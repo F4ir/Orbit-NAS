@@ -6,6 +6,7 @@ Pages.vms = {
   async show(el) {
     let r;
     try { r = await api('vms'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
+    if (!el.isConnected) return;
     this.data = r;
     if (r.container) { render(el, emptyState('monitor', t('Not available in a container'), t('Virtual machines need direct access to the processor. Make them in Proxmox instead.'))); return; }
     if (!r.installed || !r.active) {
@@ -57,7 +58,7 @@ Pages.vms = {
       { icon: 'trash', label: t('Delete VM'), danger: true, run: () => {
         const m = modal({
           title: t('Delete VM') + ' ' + v.name, icon: 'trash',
-          body: `<p class="muted" style="margin-top:0">${t('The VM is turned off and removed.')}</p>${sw('vmDelDisk', t('Also delete its disk'), t('Everything inside the VM is lost.'), false)}`,
+          body: `<p class="muted" style="margin-top:0">${t('The VM is turned off and removed.')}</p>${sw('vmDelDisk', t('Also delete its disks and folder'), t('Everything inside the VM is lost. ISO files stay.'), true)}`,
           foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn danger solid" id="vmDelOk">${t('Delete')}</button>`
         });
         m.$('#vmDelOk').onclick = () => busy(m.$('#vmDelOk'), async () => { await api('vms/action', { name: v.name, action: 'delete', deleteDisks: m.$('#vmDelDisk').checked }); m.close(); toast(t('VM deleted')); App.reload(); });

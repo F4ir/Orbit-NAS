@@ -54,7 +54,7 @@ Pages.overview = {
     this.start(o);
     const al = o.alerts || [];
     if (App.hello.update) al.unshift({ level: 'good', text: t('A new version of') + ' ' + BRAND + ' ' + t('is available.'), link: '#power' });
-    if (FEAT.disks && !o.pools.length) al.unshift({ level: 'info', text: t('You have no storage pool yet. Create one to start storing files.'), link: '#storage' });
+    if (FEAT.disks && !o.pools.length && !al.length) al.unshift({ level: 'info', text: t('You have no storage pool yet. Create one to start storing files.'), link: '#storage' });
     render($('#ovAlerts'), al.map(a => `<div class="alert ${a.level}"><i data-i="${a.level === 'info' ? 'info' : a.level === 'good' ? 'sparkle' : 'alert'}"></i><div class="grow">${esc(tAlert(a.text))}</div>${a.link ? `<a class="btn sm" href="${a.link}">${t('Open')}</a>` : ''}</div>`).join(''));
     if (!FEAT.disks) {
       const vols = (o.volumes || []).filter(v => !v.root);

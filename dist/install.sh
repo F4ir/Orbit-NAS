@@ -57,6 +57,7 @@ groupadd --system nasusers 2>/dev/null || true
 
 echo "== web interface"
 install -m755 "$BIN" /usr/local/bin/nasos
+sync # on the disk before anything restarts (power cut)
 cat > /etc/systemd/system/nasos.service <<'EOF'
 [Unit]
 Description=NAS web interface

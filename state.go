@@ -56,6 +56,7 @@ type SnapTask struct {
 type Settings struct {
 	Lang        string         `json:"lang"`
 	AppsPath    string         `json:"appsPath"`
+	AppsOld     []string       `json:"appsOld,omitempty"` // earlier app folders: the apps in them stay there
 	Theme       string         `json:"theme"`
 	Accent      string         `json:"accent"`
 	Workgroup   string         `json:"workgroup"`

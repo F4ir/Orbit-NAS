@@ -62,7 +62,11 @@ func serveTLS(addr string, h http.Handler) error {
 	}
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
-	return srv.ListenAndServeTLS(c, k)
+	l, _, err := listenWeb(addr, ":443", ":8443")
+	if err != nil {
+		return err
+	}
+	return srv.ServeTLS(l, c, k)
 }
 
 // httpsRedirect sends plain http to https when the admin turned that on.

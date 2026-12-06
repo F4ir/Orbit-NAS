@@ -95,7 +95,7 @@ func undoApp(name string) *Job {
 	if err != nil {
 		return nil
 	}
-	return startJob("Undo update of "+name, func(j *Job) error {
+	return appJob(name, "Undo update of "+name, func(j *Job) error {
 		m := readAppMeta(name)
 		u := m.Undo
 		if u == nil {

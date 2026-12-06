@@ -204,7 +204,7 @@ const People = {
     });
     wireSegs(m.el);
     m.$('#uOk').onclick = () => busy(m.$('#uOk'), async () => {
-      const access = {}, name = m.$('#uName').value.trim();
+      const access = {}, name = m.$('#uName').value.trim().toLowerCase();
       m.$$('.seg[data-acc]').forEach(g => access[g.dataset.acc] = g.dataset.val);
       await api('users', { name, fullName: m.$('#uFull').value.trim(), password: m.$('#uPw').value, new: isNew, access });
       m.close(); toast(isNew ? t('User added') : t('Saved'));

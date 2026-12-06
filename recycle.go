@@ -35,6 +35,94 @@ func recycleShares() []Share {
 	return out
 }
 
+// fixBins repairs bins made with Samba's own rights (0700): then only one person could use it.
+func fixBins() {
+	for _, s := range recycleShares() {
+		bin := filepath.Join(s.Path, ".recycle")
+		if !realBin(bin) {
+			continue
+		}
+		dirs := []string{bin}
+		ents, _ := os.ReadDir(bin)
+		for _, e := range ents {
+			if e.IsDir() && e.Type()&os.ModeSymlink == 0 {
+				dirs = append(dirs, filepath.Join(bin, e.Name()))
+			}
+		}
+		for _, d := range dirs {
+			if st, err := os.Lstat(d); err == nil && st.IsDir() && st.Mode().Perm()&0070 != 0070 {
+				os.Chmod(d, st.Mode().Perm()|0770|os.ModeSetgid) // with ACLs this also opens the mask
+			}
+			if gid := nasGid(); gid >= 0 {
+				os.Lchown(d, -1, gid)
+			}
+		}
+	}
+}
+
+// binFor is the share whose recycle bin gets what is deleted at p (the deepest share).
+func binFor(p string) (Share, bool) {
+	var best Share
+	found := false
+	for _, s := range recycleShares() {
+		if (p == s.Path || strings.HasPrefix(p, s.Path+"/")) && len(s.Path) > len(best.Path) {
+			best, found = s, true
+		}
+	}
+	if !found || p == best.Path {
+		return best, false
+	}
+	bin := filepath.Join(best.Path, ".recycle")
+	if p == bin || strings.HasPrefix(p, bin+"/") {
+		return best, false // deleting inside the bin itself is for good
+	}
+	return best, true
+}
+
+// toBin moves something that is deleted on the web page to the recycle bin of its share,
+// like Samba does for a computer: <share>/.recycle/<user>/<where it was>.
+func toBin(p, user string) (bool, error) {
+	s, ok := binFor(p)
+	if !ok {
+		return false, nil
+	}
+	bin := filepath.Join(s.Path, ".recycle")
+	if exists(bin) && !realBin(bin) {
+		return false, nil
+	}
+	rel, _ := filepath.Rel(s.Path, p)
+	dst := filepath.Join(bin, user, rel)
+	// the same name again: "Copy #1 of name", like Samba
+	for i := 1; exists(dst) && i < 1000; i++ {
+		dst = filepath.Join(filepath.Dir(dst), fmt.Sprintf("Copy #%d of %s", i, filepath.Base(p)))
+	}
+	if err := makeDirs(filepath.Dir(dst)); err != nil {
+		return false, err
+	}
+	fixBins()
+	if err := os.Rename(p, dst); err != nil {
+		// another dataset inside the share: copy, then remove
+		if err := copyTree(p, dst); err != nil {
+			os.RemoveAll(dst)
+			return false, err
+		}
+		if err := os.RemoveAll(p); err != nil {
+			return false, err
+		}
+	}
+	// the bin shows the time of deleting (Samba sets the access time too)
+	now := time.Now()
+	filepath.WalkDir(dst, func(q string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if info, err := d.Info(); err == nil {
+				os.Chtimes(q, now, info.ModTime())
+			}
+		}
+		return nil
+	})
+	return true, nil
+}
+
 func recycleDays() int {
 	d := readState().Settings.RecycleDays
 	if d == 0 {

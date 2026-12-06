@@ -58,7 +58,7 @@ set timeout=0
 set default=0
 menuentry --hotkey=o 'Install Orbit NAS' {{
     set background_color=black
-    linux    /install.amd/vmlinuz vga=791 {args} --- quiet
+    linux    /install.amd/vmlinuz vga=791 fb=false {args} --- quiet
     initrd   /install.amd/initrd.gz
 }}
 """
@@ -79,7 +79,7 @@ prompt 0
 timeout 0
 label orbit
 	kernel /install.amd/vmlinuz
-	append vga=791 initrd=/install.amd/initrd.gz $ARGS --- quiet
+	append vga=791 fb=false initrd=/install.amd/initrd.gz $ARGS --- quiet
 CFG
 
 # checksums the installer may verify

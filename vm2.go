@@ -46,15 +46,32 @@ func datasetForDir(dir string) string {
 	return ""
 }
 
-// makeVMDir creates the VM folder, as its own ZFS dataset when it is on a pool
-// (so the VM can have snapshots).
+// makeVMDir creates the VM folder, as its own ZFS dataset when it is on a pool (so the VM
+// can have snapshots). Only folders that are not there yet become a dataset: a dataset on
+// top of an existing folder would hide the files in it.
 func makeVMDir(dir string) {
-	rel := strings.TrimPrefix(dir, "/mnt/")
-	if zfsAvailable() && poolExists(strings.SplitN(rel, "/", 2)[0]) && reDataset.MatchString(rel) {
-		run(time.Minute, "zfs", "create", "-p", rel)
-		if datasetForDir(dir) == rel {
-			return
+	var missing []string
+	d := dir
+	for ; !exists(d) && d != "/" && d != "/mnt"; d = filepath.Dir(d) {
+		missing = append([]string{d}, missing...)
+	}
+	ds := ""
+	if zfsAvailable() {
+		ds = datasetForDir(d)
+	}
+	for _, m := range missing {
+		if ds == "" {
+			break
 		}
+		next := ds + "/" + filepath.Base(m)
+		if !reDataset.MatchString(next) {
+			break
+		}
+		run(time.Minute, "zfs", "create", next)
+		if datasetForDir(m) != next {
+			break
+		}
+		ds = next
 	}
 	os.MkdirAll(dir, 0755)
 }
@@ -121,7 +138,7 @@ func apiVMSnapshotAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, 400, lastLines(o, 2))
+		fail(w, 400, plainVM(o))
 		return
 	}
 	ok(w, nil)
@@ -150,7 +167,17 @@ func apiVMClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newDir := filepath.Join(filepath.Dir(dir), req.NewName)
+	if hasFiles(newDir) {
+		fail(w, 400, "a folder with this name already has files in it")
+		return
+	}
+	low := strings.ToLower(req.NewName)
+	if _, busy := vmCreating.LoadOrStore(low, true); busy {
+		fail(w, 400, "a VM with this name exists")
+		return
+	}
 	j := startJob("Clone VM "+req.Name, func(j *Job) error {
+		defer vmCreating.Delete(low)
 		makeVMDir(newDir)
 		return j.exec("virt-clone", "--connect", "qemu:///system", "--original", req.Name, "--name", req.NewName,
 			"--file", filepath.Join(newDir, "disk0.qcow2"))
@@ -309,8 +336,14 @@ func apiVMDevice(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "--live") // USB can be plugged in while the VM runs
 	}
 	if o, err := virsh(args...); err != nil {
-		fail(w, 400, lastLines(o, 2))
+		fail(w, 400, plainVM(o))
 		return
 	}
 	ok(w, nil)
+}
+
+// hasFiles: the folder is there and something is in it.
+func hasFiles(d string) bool {
+	ents, err := os.ReadDir(d)
+	return err == nil && len(ents) > 0
 }

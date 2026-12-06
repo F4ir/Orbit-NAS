@@ -111,6 +111,10 @@ func apiPowerPlan(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "choose at least one day")
 			return
 		}
+		if p.On && p.Wake == p.Off {
+			fail(w, 400, "choose two different times")
+			return
+		}
 		for _, d := range p.Days {
 			if d < 0 || d > 6 {
 				fail(w, 400, "bad day")

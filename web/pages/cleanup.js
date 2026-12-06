@@ -30,6 +30,7 @@ Pages.cleanup = {
   async space() {
     const box = $('#clBody');
     const r = await api('space' + (this.at ? '?path=' + encodeURIComponent(this.at) : ''));
+    if (!box.isConnected) return;
     App.actions(r.time ? `<button class="btn" id="clAgain"><i data-i="refresh"></i>${t('Measure again')}</button>` : '');
     if ($('#clAgain')) $('#clAgain').onclick = () => this.scan('space');
     if (!r.time) {
@@ -56,6 +57,7 @@ Pages.cleanup = {
   async dups() {
     const box = $('#clBody');
     const r = await api('dups');
+    if (!box.isConnected) return;
     App.actions(r.time ? `<button class="btn" id="clAgain"><i data-i="refresh"></i>${t('Search again')}</button>` : '');
     if ($('#clAgain')) $('#clAgain').onclick = () => this.scan('dups');
     if (!r.time) {

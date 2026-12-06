@@ -19,6 +19,7 @@ const (
 	kdSetMode          = 0x4B3A
 	kdText             = 0
 	kdGraphics         = 1
+	kdGetMode          = 0x4B3B
 	vtActivate         = 0x5606
 	vtGetState         = 0x5603
 )
@@ -33,6 +34,8 @@ type FB struct {
 	bpp     int
 	r, g, b bitfield
 	tty     *os.File
+	vt      int  // the console Orbit draws on (0 = 1)
+	shown   bool // Orbit is on the screen, not the text console
 }
 
 func ioctl(fd uintptr, req uintptr, arg unsafe.Pointer) error {
@@ -105,10 +108,30 @@ func (fb *FB) switchVT(n int) {
 	}
 }
 
+// Keep puts Orbit back on the screen when something else switched the console.
+func (fb *FB) Keep() {
+	if fb.tty == nil || !fb.shown {
+		return
+	}
+	if v := fb.activeVT(); v != fb.vt {
+		fmt.Println(time.Now().Format("15:04:05.000"), "console", v, "is on the screen, back to", fb.vt)
+		fb.switchVT(fb.vt)
+	}
+	var mode int32
+	ioctl(fb.tty.Fd(), kdGetMode, unsafe.Pointer(&mode))
+	if mode != kdGraphics {
+		fmt.Println(time.Now().Format("15:04:05.000"), "text mode was turned on again")
+		syscall.Syscall(syscall.SYS_IOCTL, fb.tty.Fd(), kdSetMode, kdGraphics)
+	}
+}
+
 // Graphics turns the text console off (true) or back on (false).
 func (fb *FB) Graphics(on bool) {
+	if fb.vt == 0 {
+		fb.vt = 1
+	}
 	if fb.tty == nil {
-		for _, p := range []string{"/dev/tty1", "/dev/tty0", "/dev/console"} {
+		for _, p := range []string{fmt.Sprintf("/dev/tty%d", fb.vt), "/dev/tty0", "/dev/console"} {
 			if t, err := os.OpenFile(p, os.O_RDWR, 0); err == nil {
 				fb.tty = t
 				break
@@ -118,12 +141,18 @@ func (fb *FB) Graphics(on bool) {
 	if fb.tty == nil {
 		return
 	}
+	fb.shown = on
 	if on {
-		fb.switchVT(1)
+		fb.switchVT(fb.vt)
+		fmt.Println("orbit draws on console", fb.vt, "now on screen:", fb.activeVT(), "tty", fb.tty.Name())
 		syscall.Syscall(syscall.SYS_IOCTL, fb.tty.Fd(), kdSetMode, kdGraphics)
 		return
 	}
 	syscall.Syscall(syscall.SYS_IOCTL, fb.tty.Fd(), kdSetMode, kdText)
+	if fb.vt != 1 {
+		fb.switchVT(1) // the Debian installer
+		return
+	}
 	// switch to another console and back: the kernel then draws the text of the
 	// Debian installer again (it is kept, just not shown, while Orbit draws)
 	fb.switchVT(2)

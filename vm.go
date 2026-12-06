@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -54,83 +55,132 @@ func virsh(args ...string) (string, error) {
 	return run(60*time.Second, "virsh", append([]string{"-c", "qemu:///system"}, args...)...)
 }
 
+// vmNetOn turns on the shared network of the VMs, also when libvirt was there before Orbit.
+func vmNetOn() {
+	virsh("net-autostart", "default")
+	virsh("net-start", "default")
+}
+
+// plainVM: the errors of libvirt that people run into, in plain words.
+func plainVM(o string) string {
+	for _, t := range vmTexts {
+		if strings.Contains(o, t[0]) {
+			return t[1]
+		}
+	}
+	return plainZFS(lastLines(o, 2))
+}
+
+var vmTexts = [][2]string{
+	{"domain is not running", "the VM is off"},
+	{"already active", "the VM is already on"},
+	{"domain is already running", "the VM is already on"},
+	{"annot allocate memory", "there is not enough free memory for this VM"},
+	{"annot set up guest memory", "there is not enough free memory for this VM"},
+	{"dataset does not exist", "this snapshot does not exist anymore"},
+}
+
+// tooBig: more memory than the NAS has.
+func tooBig(memGB int) bool {
+	total, _ := readMem()
+	return total > 0 && uint64(memGB)<<30 > total
+}
+
+var vmCreating sync.Map
+
 func listVMs() []VM {
 	out := []VM{}
 	names, err := virsh("list", "--all", "--name")
 	if err != nil {
 		return out
 	}
+	var list []string
 	for _, n := range strings.Split(names, "\n") {
-		n = strings.TrimSpace(n)
-		if n == "" {
-			continue
+		if n = strings.TrimSpace(n); n != "" {
+			list = append(list, n)
 		}
-		vm := VM{Name: n, Disks: []VMDisk{}, IPs: []string{}}
-		if info, err := virsh("dominfo", n); err == nil {
-			for _, l := range strings.Split(info, "\n") {
-				k, v, ok := strings.Cut(l, ":")
-				if !ok {
-					continue
-				}
-				v = strings.TrimSpace(v)
-				switch strings.TrimSpace(k) {
-				case "State":
-					vm.State = v
-				case "CPU(s)":
-					vm.CPUs, _ = strconv.Atoi(v)
-				case "Max memory":
-					kb, _ := strconv.Atoi(strings.Fields(v + " 0")[0])
-					vm.MemoryMB = kb / 1024
-				case "Autostart":
-					vm.Autostart = v == "enable"
-				}
-			}
-		}
-		if bl, err := virsh("domblklist", n, "--details"); err == nil {
-			for i, l := range strings.Split(bl, "\n") {
-				f := strings.Fields(l)
-				if i < 2 || len(f) < 4 { // two header lines
-					continue
-				}
-				d := VMDisk{Device: f[1], Target: f[2], Source: strings.Join(f[3:], " ")}
-				if d.Source == "-" {
-					d.Source = ""
-				}
-				if st, err := os.Stat(d.Source); err == nil && d.Device == "disk" {
-					d.Size = st.Size()
-					if o, err := run(10*time.Second, "qemu-img", "info", "--output=json", "-U", d.Source); err == nil {
-						if m := reVirtSize.FindStringSubmatch(o); m != nil {
-							d.Size = atoi64(m[1])
-						}
-					}
-				}
-				vm.Disks = append(vm.Disks, d)
-			}
-		}
-		if vm.State == "running" {
-			if d, err := virsh("vncdisplay", n); err == nil {
-				if i := strings.LastIndex(d, ":"); i >= 0 {
-					num, _ := strconv.Atoi(strings.TrimSpace(d[i+1:]))
-					vm.VNC = 5900 + num
-				}
-			}
-			for _, src := range []string{"agent", "lease"} {
-				if a, err := virsh("domifaddr", n, "--source", src); err == nil {
-					for _, m := range reVMIPv4.FindAllStringSubmatch(a, -1) {
-						if !strings.HasPrefix(m[1], "127.") {
-							vm.IPs = append(vm.IPs, m[1])
-						}
-					}
-				}
-				if len(vm.IPs) > 0 {
-					break
-				}
-			}
-		}
-		out = append(out, vm)
 	}
+	// all VMs at the same time: each one needs a few slow virsh calls
+	res := make([]VM, len(list))
+	var wg sync.WaitGroup
+	for i, n := range list {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res[i] = vmInfo(n)
+		}()
+	}
+	wg.Wait()
+	out = append(out, res...)
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out
+}
+
+// vmInfo reads the state, disks and addresses of one VM.
+func vmInfo(n string) VM {
+	vm := VM{Name: n, Disks: []VMDisk{}, IPs: []string{}}
+	if info, err := virsh("dominfo", n); err == nil {
+		for _, l := range strings.Split(info, "\n") {
+			k, v, ok := strings.Cut(l, ":")
+			if !ok {
+				continue
+			}
+			v = strings.TrimSpace(v)
+			switch strings.TrimSpace(k) {
+			case "State":
+				vm.State = v
+			case "CPU(s)":
+				vm.CPUs, _ = strconv.Atoi(v)
+			case "Max memory":
+				kb, _ := strconv.Atoi(strings.Fields(v + " 0")[0])
+				vm.MemoryMB = kb / 1024
+			case "Autostart":
+				vm.Autostart = v == "enable"
+			}
+		}
+	}
+	if bl, err := virsh("domblklist", n, "--details"); err == nil {
+		for i, l := range strings.Split(bl, "\n") {
+			f := strings.Fields(l)
+			if i < 2 || len(f) < 4 { // two header lines
+				continue
+			}
+			d := VMDisk{Device: f[1], Target: f[2], Source: strings.Join(f[3:], " ")}
+			if d.Source == "-" {
+				d.Source = ""
+			}
+			if st, err := os.Stat(d.Source); err == nil && d.Device == "disk" {
+				d.Size = st.Size()
+				if o, err := run(10*time.Second, "qemu-img", "info", "--output=json", "-U", d.Source); err == nil {
+					if m := reVirtSize.FindStringSubmatch(o); m != nil {
+						d.Size = atoi64(m[1])
+					}
+				}
+			}
+			vm.Disks = append(vm.Disks, d)
+		}
+	}
+	if vm.State == "running" {
+		if d, err := virsh("vncdisplay", n); err == nil {
+			if i := strings.LastIndex(d, ":"); i >= 0 {
+				num, _ := strconv.Atoi(strings.TrimSpace(d[i+1:]))
+				vm.VNC = 5900 + num
+			}
+		}
+		for _, src := range []string{"agent", "lease"} {
+			if a, err := virsh("domifaddr", n, "--source", src); err == nil {
+				for _, m := range reVMIPv4.FindAllStringSubmatch(a, -1) {
+					if !strings.HasPrefix(m[1], "127.") {
+						vm.IPs = append(vm.IPs, m[1])
+					}
+				}
+			}
+			if len(vm.IPs) > 0 {
+				break
+			}
+		}
+	}
+	return vm
 }
 
 // vmByName returns the VM, or an empty one.
@@ -172,8 +222,7 @@ func apiVMEnable(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		j.exec("systemctl", "enable", "--now", "libvirtd")
-		run(20*time.Second, "virsh", "-c", "qemu:///system", "net-autostart", "default")
-		run(20*time.Second, "virsh", "-c", "qemu:///system", "net-start", "default")
+		vmNetOn()
 		return nil
 	})
 	ok(w, j)
@@ -215,7 +264,15 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "check processors, memory and disk size")
 		return
 	}
+	if tooBig(req.MemGB) {
+		fail(w, 400, "the NAS does not have that much memory")
+		return
+	}
 	folder := filepath.Clean(req.Folder)
+	if mountGone(folder) {
+		fail(w, 400, errPoolGone.Error())
+		return
+	}
 	if !strings.HasPrefix(folder, "/mnt/") || hasCtl(folder) || strings.Contains(folder, ",") {
 		fail(w, 400, "the folder must be on a pool or disk (under /mnt)")
 		return
@@ -257,6 +314,10 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 		netArg = "type=direct,source=" + iface + ",source_mode=bridge,model=" + nic
 	}
 	dir := filepath.Join(folder, req.Name)
+	if hasFiles(dir) { // the VM would mix with files that are already there
+		fail(w, 400, "a folder with this name already has files in it")
+		return
+	}
 	disk := filepath.Join(dir, "disk0.qcow2")
 	args := []string{"--connect", "qemu:///system", "--name", req.Name, "--memory", strconv.Itoa(req.MemGB * 1024),
 		"--vcpus", strconv.Itoa(req.CPUs), "--cpu", "host-passthrough",
@@ -285,7 +346,16 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 	if !req.Start {
 		args = append(args, "--noreboot")
 	}
+	low := strings.ToLower(req.Name)
+	if _, busy := vmCreating.LoadOrStore(low, true); busy {
+		fail(w, 400, "a VM with this name exists")
+		return
+	}
 	j := startJob("Create VM "+req.Name, func(j *Job) error {
+		defer vmCreating.Delete(low)
+		if strings.HasPrefix(netArg, "network=default") {
+			vmNetOn()
+		}
 		makeVMDir(dir) // own ZFS dataset when on a pool, so the VM can have snapshots
 		if err := j.exec("virt-install", args...); err != nil {
 			return err
@@ -319,6 +389,10 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 	switch req.Action {
 	case "start":
 		o, err = virsh("start", req.Name)
+		if err != nil && strings.Contains(o, "network 'default' is not active") {
+			vmNetOn()
+			o, err = virsh("start", req.Name)
+		}
 	case "shutdown":
 		o, err = virsh("shutdown", req.Name)
 	case "poweroff":
@@ -332,6 +406,10 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 	case "edit": // only while the VM is off
 		if req.CPUs < 1 || req.MemGB < 1 {
 			fail(w, 400, "check processors and memory")
+			return
+		}
+		if tooBig(req.MemGB) {
+			fail(w, 400, "the NAS does not have that much memory")
 			return
 		}
 		mem := strconv.Itoa(req.MemGB*1024*1024) + "KiB"
@@ -391,7 +469,7 @@ func apiVMAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, 400, lastLines(o, 2))
+		fail(w, 400, plainVM(o))
 		return
 	}
 	ok(w, nil)
@@ -420,11 +498,24 @@ func apiVMConsole(w http.ResponseWriter, r *http.Request) {
 // removeVMDir removes the folder of a deleted VM (its own dataset with the VM
 // snapshots, or a plain folder), but only when nothing else is left in it.
 func removeVMDir(dir string) {
+	// Orbit gives every VM its own dataset: all in it was made for the VM. In a plain folder
+	// only the files of a VM go, other files of the user stay. ISO files always stay.
+	own := datasetForDir(dir) != ""
 	ents, _ := os.ReadDir(dir)
+	keep := false
 	for _, e := range ents {
-		if e.Name() != "vm.xml" && e.Name() != ".zfs" {
-			return // something else is still in there: leave it
+		n := strings.ToLower(e.Name())
+		vmFile := n == "vm.xml" || strings.HasSuffix(n, ".qcow2") || strings.HasSuffix(n, ".img") || strings.HasSuffix(n, ".raw")
+		switch {
+		case n == ".zfs":
+		case strings.HasSuffix(n, ".iso") || (!own && !vmFile):
+			keep = true
+		default:
+			os.RemoveAll(filepath.Join(dir, e.Name()))
 		}
+	}
+	if keep {
+		return
 	}
 	if ds := datasetForDir(dir); ds != "" && strings.Count(ds, "/") >= 1 {
 		run(time.Minute, "zfs", "destroy", "-r", ds)
