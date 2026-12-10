@@ -34,6 +34,9 @@ if len(sys.argv) > 1:
 global.window={{}};global.document={{documentElement:{{}}}};
 eval(require('fs').readFileSync('web/i18n.js','utf8')+';'+(require('fs').existsSync('web/i18n-{lang}.js')?require('fs').readFileSync('web/i18n-{lang}.js','utf8'):'')+';globalThis.I18N=I18N;');
 console.log(JSON.stringify(Object.keys(globalThis.I18N['{lang}']||{{}})))"""], capture_output=True, text=True, env={'PATH': os.environ.get('PATH', '/usr/bin')}).stdout or '[]')
+    # the app store has its own Dutch text for each app (DescNL)
+    if lang == 'nl':
+        have = set(have) | set(re.findall(r'Desc: "([^"]+)", DescNL: "[^"]+"', cat))
     miss = [k for k in keys if k not in have]
     print(f'{len(keys)} strings, {lang} misses {len(miss)}')
     for k in miss: print(k)
