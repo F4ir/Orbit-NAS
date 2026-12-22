@@ -5,8 +5,15 @@ for i in $(seq 1 60); do getent hosts deb.debian.org >/dev/null && break; sleep 
 # use the newest Orbit from GitHub when it can be checked, else the one on the stick
 BIN=/opt/orbit-setup/nasos
 INSTALL=/opt/orbit-setup/install.sh
-GET="curl -fsSL --connect-timeout 20 --max-time 600 --retry 3 --retry-delay 5"
-J=$($GET https://github.com/F4ir/Orbit-NAS/releases/latest/download/latest.json 2>/dev/null)
+GET="curl -fsSL --connect-timeout 20 --max-time 600 --retry 3 --retry-delay 5 --retry-all-errors"
+# IPv6 is often there seconds before IPv4, and GitHub only has IPv4: keep trying for 2 minutes
+END=$((SECONDS + 120))
+while :; do
+  J=$(curl -fsSL --connect-timeout 10 --max-time 30 https://github.com/F4ir/Orbit-NAS/releases/latest/download/latest.json 2>/dev/null)
+  [ -n "$J" ] && break
+  [ $SECONDS -ge $END ] && break
+  sleep 3
+done
 U=$(echo "$J" | sed -n 's/.*"url": *"\([^"]*\)".*/\1/p')
 S=$(echo "$J" | sed -n 's/.*"sha256": *"\([0-9a-f]*\)".*/\1/p')
 if [ -n "$U" ] && [ -n "$S" ] && $GET -o /root/nasos.new "$U" && echo "$S  /root/nasos.new" | sha256sum -c --quiet \
