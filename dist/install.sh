@@ -75,7 +75,8 @@ KillMode=process
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-systemctl enable --now nasos
+systemctl enable nasos
+systemctl restart nasos # also when an older one is running
 
 if [ -z "${ORBIT_QUIET:-}" ]; then
   IP=$(hostname -I | awk '{print $1}')
