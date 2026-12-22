@@ -229,11 +229,20 @@ func registerAPI(mux *http.ServeMux) {
 				fail(w, 428, "setup required")
 				return
 			}
-			if currentUser(r) == "" {
+			u := currentUser(r)
+			if u == "" {
 				fail(w, 401, "not logged in")
 				return
 			}
-			needHeader(h)(w, r)
+			if isViewer(u) && !viewerMay(r) {
+				if r.URL.Path == "/api/jobs" { // the page asks this all the time
+					ok(w, []int{})
+					return
+				}
+				fail(w, 403, "you can look, but not change anything")
+				return
+			}
+			needHeader(withActivity(h))(w, r)
 		})
 	}
 
@@ -247,6 +256,10 @@ func registerAPI(mux *http.ServeMux) {
 		ok(w, map[string]any{
 			"setup":      needsSetup(),
 			"user":       currentUser(r),
+			"viewer":     in && isViewer(currentUser(r)),
+			"ownerName":  map[bool]string{true: owner()}[in],
+			"noDiskTest": in && readState().Settings.NoDiskTest,
+			"owner":      in && currentUser(r) == owner(),
 			"version":    Version,
 			"hostname":   hostname(),
 			"lang":       s.Settings.Lang,
@@ -255,8 +268,8 @@ func registerAPI(mux *http.ServeMux) {
 			"update":     in && updateAvailable(),
 			"appUpdates": appUpdates,
 			"tourDone":   s.Settings.TourDone,
-			"linuxSync":  linuxSync(),
-			"defaultPw":  in && defaultPassword(), // only for who is logged in
+			"linuxSync":  linuxSync() && (!in || currentUser(r) == owner()),
+			"defaultPw":  in && !isViewer(currentUser(r)) && defaultPassword(), // only for who is logged in
 			"features":   features(),
 		})
 	})
@@ -266,6 +279,25 @@ func registerAPI(mux *http.ServeMux) {
 
 	auth("POST /api/account/password", apiChangeAdminPassword)
 	auth("GET /api/jobs", apiJobs)
+	auth("GET /api/accounts", apiAccounts)
+	auth("POST /api/accounts", apiAccountSave)
+	auth("POST /api/accounts/delete", apiAccountDelete)
+	auth("GET /api/activity", apiActivity)
+	auth("GET /api/notify", apiNotify)
+	auth("POST /api/notify", apiNotifySave)
+	auth("POST /api/notify/delete", apiNotifyDelete)
+	auth("POST /api/notify/kinds", apiNotifyKinds)
+	auth("POST /api/notify/test", apiNotifyTest)
+	auth("GET /api/ups", apiUPS)
+	auth("POST /api/ups", apiUPSSave)
+	auth("POST /api/ups/find", apiUPSFind)
+	auth("GET /api/tailscale", apiTailscale)
+	auth("POST /api/tailscale", apiTailscaleAction)
+	auth("GET /api/backup", apiBackup)
+	auth("POST /api/backup/place", apiBackupPlaceSave)
+	auth("POST /api/backup/place/delete", apiBackupPlaceDelete)
+	auth("POST /api/backup/task", apiBackupTaskSave)
+	auth("POST /api/backup/action", apiBackupTaskAction)
 
 	// system
 	auth("GET /api/overview", apiOverview)
@@ -303,6 +335,12 @@ func registerAPI(mux *http.ServeMux) {
 	auth("POST /api/disks/format", needDisks(apiDiskFormat))
 	auth("POST /api/disks/unmount", apiDiskUnmount)
 	auth("POST /api/disks/smarttest", apiSmartTest)
+	auth("POST /api/disks/autotest", apiDiskAutoTest)
+	auth("GET /api/disks/history", apiDiskHistory)
+	auth("GET /api/crypt", apiCrypt)
+	auth("POST /api/crypt/unlock", needDisks(apiCryptUnlock))
+	auth("POST /api/crypt/lock", needDisks(apiCryptLock))
+	auth("POST /api/crypt/password", needDisks(apiCryptPassword))
 	auth("GET /api/pools", apiPools)
 	auth("GET /api/pools/importable", apiPoolsImportable)
 	auth("POST /api/pools/import", apiPoolImport)
@@ -338,6 +376,7 @@ func registerAPI(mux *http.ServeMux) {
 	auth("POST /api/iscsi/enable", needDisks(apiISCSIEnable))
 	auth("POST /api/iscsi/delete", apiISCSIDelete)
 	auth("GET /api/users", apiUsers)
+	auth("GET /api/quota", apiQuota)
 	auth("POST /api/users", apiUserSave)
 	auth("POST /api/users/delete", apiUserDelete)
 

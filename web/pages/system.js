@@ -1,5 +1,6 @@
 Pages.system = {
   async show(el) {
+    if (App.hello.viewer) return this.viewer(el);
     let s;
     try { s = await api('system'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
     const st = s.settings;
@@ -20,6 +21,9 @@ Pages.system = {
         <div class="row wrap"><button class="btn" id="syPw"><i data-i="key"></i>${t('Change password')}</button><span id="sy2fa"></span></div>
         <p class="muted small">${t('After 3 wrong passwords, login is blocked for 5 minutes.')}</p>
       </div>
+      <div class="card"><h3><i data-i="bell"></i>${t('Messages')}</h3><div id="syNotify"><div class="spinner sm"></div></div></div>
+      <div class="card"><h3><i data-i="users"></i>${t('Accounts')}</h3><div id="syAcc"><div class="spinner sm"></div></div></div>
+      <div class="card"><h3><i data-i="phone"></i>${t('On your phone')}</h3><div id="syPhone"><div class="spinner sm"></div></div></div>
       ${FEAT.network ? `<div class="card"><h3><i data-i="clock"></i>${t('Time')}</h3><div id="syTime"><div class="spinner sm"></div></div></div>
       <div class="card"><h3><i data-i="key"></i>${t('Remote access')}</h3><div id="syRemote"><div class="spinner sm"></div></div></div>` : ''}
       <div class="card"><h3><i data-i="linux"></i>${t('Linux login')}</h3><div id="syLinux"><div class="spinner sm"></div></div></div>
@@ -33,6 +37,7 @@ Pages.system = {
     el.appendChild(style);
     Pages.system.linux();
     Pages.system.backup();
+    Notify.load($('#syNotify')); Accounts.load($('#syAcc')); Phone.load($('#syPhone'));
     $('#syLang').value = LANG;
     $('#syLang').onchange = async e => { await api('system', { lang: e.target.value }); setLang(e.target.value); App.hello.lang = e.target.value; App.showShell(); };
     $$('[data-th]', el).forEach(b => b.onclick = async () => {
@@ -100,7 +105,7 @@ Pages.system.linux = async function () {
   if (!box.isConnected) return;
   const user = r.accounts[0], again = () => { if (box.isConnected) Pages.system.linux(); App.refreshNote(); };
   render(box, `${user === 'root' ? '' : `<div class="copy mono" style="margin-bottom:10px">ssh ${esc(user)}@${esc(location.hostname)}</div>`}
-    ${sw('lxSync', t('Same password as this page'), esc(tf('The Linux accounts {x} always get the password of {y}.', r.accounts.join(', '), App.hello.user)), r.sync)}
+    ${sw('lxSync', t('Same password as this page'), esc(tf('The Linux accounts {x} always get the password of {y}.', r.accounts.join(', '), r.owner)), r.sync)}
     ${r.sync ? '' : `<div class="row" style="margin:4px 0 8px"><button class="btn" id="lxPw"><i data-i="key"></i>${t('Change Linux password')}</button></div>`}
     ${sw('lxScr', t('No login on the screen of the NAS'), t('After a restart the screen and keyboard on the NAS (or the console in Proxmox) work right away. Everyone who can reach them can then do everything.'), r.noLogin)}`);
   if ($('#lxPw')) $('#lxPw').onclick = () => Pages.system.linuxPassword();
@@ -134,8 +139,8 @@ Pages.system.show2fa = async function () {
   let st; try { st = await api('account/2fa'); } catch (e) { return; }
   if (!box.isConnected) return;
   render(box, st.on
-    ? `<button class="btn" id="tfOff"><i data-i="shield"></i>${t('Two-step login')}: ${t('On')}</button>${st.recoveryLeft < 3 ? `<span class="warn-t small">${tf('{x} recovery codes left', st.recoveryLeft)}</span>` : ''}`
-    : `<button class="btn" id="tfOn"><i data-i="shield"></i>${t('Turn on two-step login')}</button>`);
+    ? `<button class="btn ok" id="tfOff"><i data-i="shield"></i>${t('Two-step login')}: ${t('On')}</button>${st.recoveryLeft < 3 ? `<span class="warn-t small">${tf('{x} recovery codes left', st.recoveryLeft)}</span>` : ''}`
+    : `<button class="btn ok" id="tfOn"><i data-i="shield"></i>${t('Turn on two-step login')}</button>`);
   const on = $('#tfOn'), off = $('#tfOff');
   if (on) on.onclick = () => twoFASetup();
   if (off) off.onclick = () => {
@@ -187,7 +192,8 @@ Pages.network = {
         <div class="muted small mono">${esc(i.mac)}</div></div>${FEAT.network ? `<button class="btn sm" data-e="${k}"><i data-i="edit"></i>${t('Change')}</button>` : ''}</div>
         <dl class="kv mt"><dt>${t('Address')}</dt><dd>${(i.addrs || []).map(a => esc(a)).join('<br>') || '-'}</dd>
         <dt>${t('Type')}</dt><dd>${i.dhcp ? t('Automatic (DHCP)') : t('Fixed address')}</dd>
-        <dt>${t('Gateway')}</dt><dd>${esc(i.gateway || '-')}</dd><dt>DNS</dt><dd>${esc((i.dns || []).join(', ') || '-')}</dd></dl></div>`).join('')}</div>`);
+        <dt>${t('Gateway')}</dt><dd>${esc(i.gateway || '-')}</dd><dt>DNS</dt><dd>${esc((i.dns || []).join(', ') || '-')}</dd></dl></div>`).join('')}${App.hello.viewer ? '' : '<div class="card" id="tsCard"><div class="spinner sm"></div></div>'}</div>`);
+    if ($('#tsCard')) Tailscale.load($('#tsCard'));
     if (n.pending) {
       $('#nfOk').onclick = () => busy($('#nfOk'), async () => { await api('network', { action: 'confirm' }); App.reload(); });
       $('#nfUndo').onclick = () => busy($('#nfUndo'), async () => { await api('network', { action: 'revert' }); toast(t('Undone')); setTimeout(() => App.reload(), 3000); });
@@ -240,17 +246,18 @@ Pages.network = {
 
 Pages.power = {
   async show(el) {
+    const look = App.hello.viewer;
     render(el, `<div class="grid g2">
       <div class="stack">
         <div class="card"><h3>${logoSVG(20)}${BRAND}<span class="right"><button class="btn sm ghost" id="selfCheck"><i data-i="refresh"></i>${t('Check now')}</button></span></h3><div id="selfBody"><div class="spinner sm"></div></div></div>
         <div class="card"><h3><i data-i="download"></i>${t('System updates')}<span class="right"><button class="btn sm ghost" id="upCheck"><i data-i="refresh"></i>${t('Check now')}</button></span></h3>
           <p class="muted small" style="margin-top:-6px">${t('Security and bug fixes for Debian, the operating system that runs under the NAS. Install them now and then.')}</p><div id="upBody"><div class="spinner sm"></div></div></div>
       </div>
-      <div class="card"><h3><i data-i="power"></i>${t('Power')}</h3>
+      <div class="card" ${look ? 'hidden' : ''}><h3><i data-i="power"></i>${t('Power')}</h3>
         <p class="muted" style="margin-top:0">${t('Apps and file copies stop while the NAS restarts or is off.')}</p>
         <div class="row"><button class="btn" id="pwReboot"><i data-i="restart"></i>${t('Restart')}</button><button class="btn danger" id="pwOff"><i data-i="power"></i>${t('Shut down')}</button></div></div>
     </div>
-    <div class="grid g2 mt"><div class="card" id="ppCard"><div class="spinner sm"></div></div><div class="card" id="wolCard"><div class="spinner sm"></div></div></div>`);
+    <div class="grid g2 mt"><div class="card" id="ppCard" ${look ? 'hidden' : ''}><div class="spinner sm"></div></div><div class="card" id="wolCard" ${look ? 'hidden' : ''}><div class="spinner sm"></div></div><div class="card" id="upsCard"><div class="spinner sm"></div></div></div>`);
     const loadUp = async refresh => {
       try {
         const u = await api('system/updates' + (refresh ? '?refresh=1' : ''));
@@ -287,7 +294,7 @@ Pages.power = {
     $('#selfCheck').onclick = () => busy($('#selfCheck'), () => loadSelf(true));
     loadSelf(false);
     loadUp(false);
-    this.plan(); this.wol();
+    this.plan(); this.wol(); UPS.load($('#upsCard'));
     $('#pwReboot').onclick = async () => { if (await confirmBox({ title: t('Restart'), text: t('The NAS restarts. This takes about a minute.'), ok: t('Restart') })) { await api('system/power', { action: 'reboot' }); this.down(t('Restarting...')); } };
     $('#pwOff').onclick = async () => { if (await confirmBox({ title: t('Shut down'), text: t('The NAS turns off. Turn it on again with the power button.'), ok: t('Shut down'), danger: true })) { await api('system/power', { action: 'shutdown' }); this.down(t('The NAS is turned off.')); } };
   },
@@ -349,8 +356,10 @@ Pages.power = {
 
 Pages.logs = {
   async show(el) {
-    render(el, `<div class="card"><h3><i data-i="activity"></i>${t('Services')}</h3><div id="svBody"><div class="spinner sm"></div></div></div>
+    render(el, `<div class="card" style="margin-bottom:16px"><h3><i data-i="clock"></i>${t('Activity')}<small>${t('who changed what')}</small></h3><div id="actBody"><div class="spinner sm"></div></div></div>
+    <div class="card"><h3><i data-i="activity"></i>${t('Services')}</h3><div id="svBody"><div class="spinner sm"></div></div></div>
     <div class="card mt"><h3><i data-i="logs"></i>${t('Logs')}<span class="right"><select id="lgUnit" style="height:32px;width:auto"><option value="">${t('Warnings and errors')}</option><option value="nasos">${BRAND}</option><option value="smbd">SMB</option><option value="nfs-server">NFS</option><option value="docker">Docker</option><option value="zfs-zed">ZFS</option><option value="smartmontools">${t('Disk health')}</option></select></span></h3><pre class="log" id="lgBody" style="max-height:420px"></pre></div>`);
+    ActivityLog.load($('#actBody'));
     const loadSv = async () => {
       const sv = await api('services');
       if (!el.isConnected) return;

@@ -47,6 +47,9 @@ func adminSMBOn(name, pw string) error {
 	if !is {
 		return errors.New("unknown user")
 	}
+	if a.Role == roleViewer {
+		return nil // only looks at the web page
+	}
 	ensureGroup()
 	how := a.SMB
 	if how == "" || how == smbOff {
@@ -101,7 +104,7 @@ func adminSMBRemove(a Admin) {
 
 // adminSMBLogin runs after a good login: an admin from before this feature gets access too.
 func adminSMBLogin(name, pw string) {
-	if a, is := adminOf(name); is && a.SMB == "" {
+	if a, is := adminOf(name); is && a.SMB == "" && a.Role != roleViewer {
 		go adminSMBOn(name, pw)
 	}
 }

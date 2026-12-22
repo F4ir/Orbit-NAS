@@ -3,14 +3,15 @@
 A small, fast NAS system for your own computer, server, VM or Proxmox container.
 Think Unraid or TrueNAS, but light: one program of about 11 MB on top of Debian, with a clear web page that also works on your phone.
 
-Orbit is still young. Use it for fun and test it before you trust it with your only copy of anything.
+Try it on a spare disk first, and keep a second copy of everything you do not want to lose. No NAS replaces a backup, but Orbit can make that copy for you.
 
 ![Overview](docs/screenshots/overview.png)
 
 | | |
 |---|---|
 | ![Storage](docs/screenshots/pools.png) | ![Sharing](docs/screenshots/shares.png) |
-| ![App store](docs/screenshots/app-store.png) | ![Settings in light mode](docs/screenshots/settings-light.png) |
+| ![Backup](docs/screenshots/backup.png) | ![App store](docs/screenshots/app-store.png) |
+| ![Settings in light mode](docs/screenshots/settings-light.png) | ![Disk history](docs/screenshots/disk.png) |
 
 ## What it does
 
@@ -21,14 +22,16 @@ The menu has seven parts. Each part has its pages as tabs at the top.
 - A *Get started* list walks you through the first steps.
 - One search box (Ctrl+K) finds pages, settings, apps and files.
 
-**Storage**: Pools, Disks, Datasets, Snapshots
+**Storage**: Pools, Disks, Datasets, Snapshots, Backup
 - ZFS pools: pick your disks and the protection (single disk, mirror, RAIDZ1/2/3, more groups). Orbit suggests the safest choice and shows how much space you get and how many disks may break.
 - Single disks with ZFS, ext4, XFS or Btrfs, for a backup or USB disk.
-- Disk health (SMART), health tests, replacing a broken disk, and a data check that finds and repairs errors.
+- Encrypted pools and datasets with your own password. They open by themselves after a restart, or only after you type the password.
+- Disk health (SMART) with a graph of the temperature, a health test every month, replacing a broken disk, and a data check that finds and repairs errors.
 - Datasets with size limits and compression, and snapshots: by hand or automatic every hour, day or week. Go back to an older snapshot with one click.
+- Backups of your folders to a USB disk, another NAS or computer (SMB, SFTP), Nextcloud (WebDAV), Backblaze B2, S3, Google Drive, OneDrive or Dropbox. Old versions stay as long as you choose, and the copies can be encrypted so only you can read them.
 
 **Sharing**: shared folders, people and share links on one page
-- SMB for Windows, macOS and Linux, NFS for Linux and media players. Choose per person: none, read or change. Guest folders, a recycle bin and Time Machine for Macs. Your NAS shows up in Windows Explorer and the macOS Finder by itself.
+- SMB for Windows, macOS and Linux, NFS for Linux and media players. Choose per person: none, read or change. Guest folders, a recycle bin, Time Machine for Macs and a size limit per person. Your NAS shows up in Windows Explorer and the macOS Finder by itself.
 - The admin can open every shared folder with the same name and password as the web page.
 - Orbit sets the rights on the disk, also for folders that already exist, for files you upload on the web page and for files that apps make. If something is wrong you see a *Fix rights* button.
 - Share links: anyone with the link can download a file, without an account. Also from outside your home with a free Cloudflare tunnel, so you do not have to open ports and only the share links can be reached.
@@ -49,10 +52,13 @@ The menu has seven parts. Each part has its pages as tabs at the top.
 
 **System**: Settings, Network, Updates & power, Services & logs
 - English, Dutch, German, French and Spanish. Dark, light or automatic theme with 14 colours.
-- Optional two-step login with a code from an app like Google Authenticator, plus recovery codes.
-- Network settings with automatic undo if you lock yourself out.
+- Messages on Discord, Telegram, mail or a webhook when something needs attention: a disk, a full pool, a failed backup, a power cut or wrong passwords.
+- More accounts for the web page: one that may do everything, or one that may only look. Optional two-step login with a code from an app like Google Authenticator, plus recovery codes.
+- Put Orbit on the home screen of your phone and it opens like an app.
+- Network settings with automatic undo if you lock yourself out. Tailscale is built in, so you can reach the NAS when you are not at home without opening ports.
+- A UPS on USB or on another NAS: Orbit turns the NAS off safely before the battery is empty.
 - Updates for Orbit and for Debian, restart and shut down, a power schedule (off at night, on in the morning) and Wake-on-LAN for other computers.
-- Services and logs, for when you want to look under the hood.
+- See who changed what, plus services and logs for when you want to look under the hood.
 
 ## Install
 
@@ -98,7 +104,7 @@ Orbit checks for a new version every few hours (or press *Check now* in *System 
 
 ## One password for everything
 
-The password of your admin account is also the password of the network drives and of Linux (SSH). They always stay the same: change it on the web page or on the screen of the NAS, and it changes everywhere.
+The password of your first admin account is also the password of the network drives and of Linux (SSH). They always stay the same: change it on the web page or on the screen of the NAS, and it changes everywhere.
 
 Before the first setup, Linux has a default login:
 

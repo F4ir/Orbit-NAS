@@ -92,6 +92,7 @@ Pages.storage = {
     let pools, disks;
     try { [pools, disks] = await Promise.all([api('pools'), api('disks')]); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
     try { this.vols = (await api('volumes')).volumes || []; } catch (e) { this.vols = []; }
+    await Locks.load();
     this.pools = pools.pools; this.disks = disks; this.zfs = pools.zfs;
     const free = disks.filter(d => d.usage === 'free').length;
     this.tab = App.page === 'disks' ? 'disks' : 'pools'; // Pools and Disks are tabs of Storage
@@ -123,8 +124,8 @@ Pages.storage = {
       const resilver = /resilver/.test(scan) && scrubbing;
       return `<div class="card">
         <div class="pool-head"><div class="ic"><i data-i="pool"></i></div>
-          <div style="flex:1;min-width:0"><div class="row"><h3>${esc(p.name)}</h3>${healthPill(p.health)}</div><div class="muted small">${esc(protectText(p))} · <span class="mono">${esc(p.mount)}</span></div></div>
-          <button class="btn sm" data-scrub="${i}" ${scrubbing ? 'disabled' : ''}><i data-i="scrub"></i>${t('Check data')}</button>
+          <div style="flex:1;min-width:0"><div class="row"><h3>${esc(p.name)}</h3>${healthPill(p.health)}${Locks.pill(Locks.of(p.name))}</div><div class="muted small">${esc(protectText(p))} · <span class="mono">${esc(p.mount)}</span></div></div>
+          ${(Locks.of(p.name) || {}).locked ? `<button class="btn sm primary" data-unlock="${i}"><i data-i="key"></i>${t('Open')}</button>` : ''}<button class="btn sm" data-scrub="${i}" ${scrubbing ? 'disabled' : ''}><i data-i="scrub"></i>${t('Check data')}</button>
           <button class="btn sm" data-add="${i}"><i data-i="plus"></i>${t('Add disks')}</button>
           <button class="icon-btn" data-more="${i}"><i data-i="more"></i></button></div>
         <div class="pool-nums">
@@ -140,6 +141,7 @@ Pages.storage = {
       </div>`;
     }).join('')}${this.singlesHTML()}</div>`);
     this.singlesWire(el);
+    $$('[data-unlock]', el).forEach(b => b.onclick = () => Locks.open(Locks.of(this.pools[b.dataset.unlock].name)));
     $$('[data-scrub]', el).forEach(b => b.onclick = () => busy(b, async () => { await api('pools/action', { pool: this.pools[b.dataset.scrub].name, action: 'scrub' }); toast(t('Data check started')); App.reload(); }));
     $$('[data-stop]', el).forEach(b => b.onclick = () => busy(b, async () => { await api('pools/action', { pool: this.pools[b.dataset.stop].name, action: 'scrub-stop' }); App.reload(); }));
     $$('[data-add]', el).forEach(b => b.onclick = () => this.addDisks(this.pools[b.dataset.add]));
@@ -177,7 +179,9 @@ Pages.storage = {
   },
 
   poolMenu(btn, p) {
+    const lk = Locks.menu(Locks.of(p.name));
     popMenu(btn, [
+      ...lk, lk.length ? '-' : null,
       { icon: 'check', label: t('Clear error counters'), run: () => this.poolAct(p, 'clear', t('Errors cleared')) },
       { icon: 'sparkle', label: t('TRIM (SSD)'), run: () => this.poolAct(p, 'trim', t('TRIM started')) },
       { icon: 'upload', label: t('Upgrade pool features'), run: async () => { if (await confirmBox({ title: t('Upgrade pool features'), text: t('New ZFS features are turned on. Older systems may not be able to read this pool after this.'), ok: t('Upgrade') })) this.poolAct(p, 'upgrade', t('Pool upgraded')); } },
@@ -248,6 +252,7 @@ Pages.storage = {
         <div id="cpGroups"></div>
         <div class="summary" id="cpSum"></div>
         <div id="cpWarn"></div>
+        <div class="mt">${Locks.fields('cpEnc')}</div>
         <div class="mt"><a id="cpAdv" style="cursor:pointer">${t('Advanced options')}</a></div>
         <div id="cpAdvBox" hidden class="grid g3 mt">
           ${field(t('Compression'), `<select id="cpComp"><option value="lz4">LZ4 (${t('fast, recommended')})</option><option value="zstd">ZSTD (${t('smaller, more CPU')})</option><option value="off">${t('Off')}</option></select>`)}
@@ -300,6 +305,7 @@ Pages.storage = {
       m.$('#cpOk').disabled = !cnt || !LAYOUTS.find(l => l.id === st.layout) || cnt < lay.min * st.groups;
     };
     m.$$('.disk-opt').forEach(o => o.onclick = () => { const i = +o.dataset.i; st.sel.has(i) ? st.sel.delete(i) : st.sel.add(i); update(); });
+    Locks.wire(m, 'cpEnc');
     m.$('#cpAll').onclick = () => { disks.forEach((d, i) => st.sel.add(i)); update(); };
     m.$('#cpAdv').onclick = () => { m.$('#cpAdvBox').hidden = !m.$('#cpAdvBox').hidden; };
     m.$('#cpOk').onclick = () => busy(m.$('#cpOk'), async () => {
@@ -309,7 +315,7 @@ Pages.storage = {
       if (st.layout === 'stripe') vdevs.push({ type: 'stripe', disks: chosen });
       else for (let g = 0; g < st.groups; g++) vdevs.push({ type: st.layout, disks: chosen.slice(g * per, (g + 1) * per) });
       const name = m.$('#cpName').value.trim();
-      const job = await api('pools', { name, vdevs, compression: m.$('#cpComp').value, ashift: +m.$('#cpAsh').value, force: m.$('#cpForce').value === '1' || [...st.sel].some(i => disks[i].fs) || new Set([...st.sel].map(i => disks[i].size)).size > 1 });
+      const job = await api('pools', { ...Locks.read(m, 'cpEnc'), name, vdevs, compression: m.$('#cpComp').value, ashift: +m.$('#cpAsh').value, force: m.$('#cpForce').value === '1' || [...st.sel].some(i => disks[i].fs) || new Set([...st.sel].map(i => disks[i].size)).size > 1 });
       m.close();
       if (await runJob(Promise.resolve(job), t('Pool created'))) App.reload();
     });
@@ -381,9 +387,10 @@ Pages.storage = {
         <td>${d.smart && d.smart.temp ? `<span class="${d.smart.temp >= 55 ? 'bad-t' : d.smart.temp >= 45 ? 'warn-t' : ''}">${d.smart.temp}°C</span>` : '<span class="dim">-</span>'}</td>
         <td>${diskHealth(d)}</td><td>${diskUsage(d)}</td>
         <td class="r"><button class="icon-btn" data-dm="${i}"><i data-i="more"></i></button></td></tr>`).join('')}</tbody></table></div></div>
-      <div class="row mt"><span class="spacer"></span><button class="btn sm ghost" id="dRef"><i data-i="refresh"></i>${t('Read health again')}</button></div>`);
+      <div class="row wrap mt">${sw('dAuto', t('Test all disks every month'), t('A short health test on the first night of the month. The disks stay usable.'), !App.hello.noDiskTest)}<span class="spacer"></span><button class="btn sm ghost" id="dRef"><i data-i="refresh"></i>${t('Read health again')}</button></div>`);
     $$('[data-d]', el).forEach(r => r.onclick = e => { if (!e.target.closest('[data-dm]')) this.diskInfo(this.disks[r.dataset.d]); });
     $$('[data-dm]', el).forEach(b => b.onclick = () => this.diskMenu(b, this.disks[b.dataset.dm]));
+    $('#dAuto').onchange = async e => { try { await api('disks/autotest', { on: e.target.checked }); App.hello.noDiskTest = !e.target.checked; toast(t('Saved')); } catch (x) { e.target.checked = !e.target.checked; toast(x.message, 'bad'); } };
     $('#dRef').onclick = () => busy($('#dRef'), async () => { this.disks = await api('disks?refresh=1'); this.renderDisks(el); });
   },
 
@@ -443,7 +450,7 @@ Pages.storage = {
 
   diskInfo(d) {
     const s = d.smart || {};
-    modal({
+    const m = modal({
       title: d.name + (d.model ? ' · ' + d.model : ''), icon: diskIcon(d),
       body: `<dl class="kv">
         <dt>${t('Size')}</dt><dd>${fmtBytes(d.size)} (${diskType(d)})</dd>
@@ -457,9 +464,10 @@ Pages.storage = {
         ${d.type === 'nvme' || d.type === 'ssd' ? `<dt>${t('Wear')}</dt><dd>${s.wearPct}%</dd>` : ''}
         ${s.testStatus ? `<dt>${t('Last test')}</dt><dd>${esc(s.testStatus)}</dd>` : ''}` : ''}
         </dl>
-        ${d.parts && d.parts.length ? `<hr class="sep"><b>${t('Partitions')}</b><div class="mt">${d.parts.map(p => `<div class="row small" style="padding:4px 0"><span class="mono">${esc(p.name)}</span><span class="dim">${fmtBytes(p.size)}</span><span>${esc(p.fs || '')}</span><span class="dim">${esc(p.label || '')}</span><span class="muted">${esc(p.mount || '')}</span></div>`).join('')}</div>` : ''}`,
+        ${d.parts && d.parts.length ? `<hr class="sep"><b>${t('Partitions')}</b><div class="mt">${d.parts.map(p => `<div class="row small" style="padding:4px 0"><span class="mono">${esc(p.name)}</span><span class="dim">${fmtBytes(p.size)}</span><span>${esc(p.fs || '')}</span><span class="dim">${esc(p.label || '')}</span><span class="muted">${esc(p.mount || '')}</span></div>`).join('')}</div>` : ''}<div id="dHist"></div>`,
       foot: `<button class="btn" data-close>${t('Close')}</button>`
     });
+    if (s.supported) DiskHistory.load(m.$('#dHist'), d);
   },
 
   singleDisk(d) {
@@ -517,7 +525,7 @@ Pages.datasets = {
   async show(el) {
     App.actions(`<button class="btn primary" id="aDs"><i data-i="plus"></i>${t('New dataset')}</button>`);
     let ds;
-    try { ds = await api('datasets'); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
+    try { [ds] = await Promise.all([api('datasets'), Locks.load()]); } catch (e) { render(el, emptyState('alert', t('Could not load'), esc(e.message))); return; }
     this.ds = ds;
     $('#aDs').onclick = () => this.edit(null);
     if (!ds.length) { render(el, emptyState('layers', t('No datasets'), t('Create a pool first. Datasets are folders inside a pool with their own settings, like a size limit and snapshots.'), `<a class="btn primary" href="#storage">${t('Go to pools')}</a>`)); return; }
@@ -526,7 +534,7 @@ Pages.datasets = {
       <thead><tr><th>${t('Name')}</th><th>${t('Used')}</th><th>${t('Free')}</th><th>${t('Limit')}</th><th>${t('Compression')}</th><th>${t('Snapshots')}</th><th></th></tr></thead>
       <tbody>${ds.map((d, i) => {
         const depth = d.name.split('/').length - 1;
-        return `<tr><td><div class="row" style="padding-left:${depth * 22}px"><i data-i="${depth ? 'folder' : 'pool'}" class="dim"></i><div><b>${esc(d.name.split('/').pop())}</b><div class="dim small mono">${esc(d.mount)}</div></div></div></td>
+        return `<tr><td><div class="row" style="padding-left:${depth * 22}px"><i data-i="${depth ? 'folder' : 'pool'}" class="dim"></i><div><b>${esc(d.name.split('/').pop())}</b> ${Locks.pill(Locks.of(d.name))}<div class="dim small mono">${esc(d.mount)}</div></div></div></td>
         <td>${fmtBytes(d.used)}</td><td>${fmtBytes(d.avail)}</td><td>${d.quota ? fmtBytes(d.quota) : '<span class="dim">-</span>'}</td>
         <td>${esc(d.compression)} <span class="dim small">${esc(d.ratio)}</span></td><td>${d.snapshots ? `<a href="#snapshots/${encodeURIComponent(d.name)}">${d.snapshots}</a>` : '<span class="dim">0</span>'}</td>
         <td class="r"><button class="icon-btn" data-m="${i}"><i data-i="more"></i></button></td></tr>`;
@@ -539,6 +547,7 @@ Pages.datasets = {
         { icon: 'edit', label: t('Edit'), run: () => this.edit(d) },
         { icon: 'camera', label: t('Take snapshot'), run: () => Pages.snapshots.take(d.name) },
         { icon: 'share', label: t('Share this folder'), run: () => Pages.shares.edit(null, d.mount) },
+        ...(Locks.of(d.name) ? ['-', ...Locks.menu(Locks.of(d.name))] : []),
         isPool ? null : '-',
         isPool ? null : { icon: 'trash', label: t('Delete'), danger: true, run: async () => {
           const c = await confirmBox({ title: t('Delete dataset'), text: t('The dataset, all files in it and its snapshots are deleted forever.'), ok: t('Delete forever'), danger: true, typeName: d.name });
@@ -563,10 +572,11 @@ Pages.datasets = {
           ${field(t('Record size'), `<select id="dsRec"><option value="inherit">${t('Same as parent')}</option><option>16K</option><option>64K</option><option>128K</option><option>1M</option></select>`, t('Small for databases, 1M for big files.'))}
           ${field(t('Access time'), `<select id="dsAtime"><option value="">${t('Same as parent')}</option><option value="off">${t('Off (faster)')}</option><option value="on">${t('On')}</option></select>`)}
           ${field(t('Sync writes'), `<select id="dsSync"><option value="">${t('Same as parent')}</option><option value="standard">${t('Standard')}</option><option value="always">${t('Always (safest)')}</option><option value="disabled">${t('Disabled (fastest, risky)')}</option></select>`)}
-        </div>`,
+        </div>${isNew ? Locks.fields('dsEnc') : ''}`,
       foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="dsOk">${isNew ? t('Create') : t('Save')}</button>`
     });
     if (d) { m.$('#dsComp').value = d.compression; m.$('#dsRec').value = { 16384: '16K', 65536: '64K', 131072: '128K', 1048576: '1M' }[d.recordsize] || 'inherit'; }
+    if (isNew) Locks.wire(m, 'dsEnc');
     if (isNew) m.$('#dsPreset').onchange = e => {
       const v = e.target.value;
       m.$('#dsRec').value = v === 'media' ? '1M' : v === 'apps' ? '16K' : 'inherit';
@@ -579,7 +589,7 @@ Pages.datasets = {
       if (isNew) {
         const n = m.$('#dsName').value.trim();
         if (!n) throw new Error(t('Fill in a name'));
-        await api('datasets', { ...body, name: m.$('#dsParent').value + '/' + n, preset: m.$('#dsPreset').value });
+        await api('datasets', { ...body, ...Locks.read(m, 'dsEnc'), name: m.$('#dsParent').value + '/' + n, preset: m.$('#dsPreset').value });
       } else await api('datasets/edit', { ...body, name: d.name });
       m.close(); toast(isNew ? t('Dataset created') : t('Saved')); App.reload();
     });

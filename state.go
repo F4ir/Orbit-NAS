@@ -15,6 +15,7 @@ type Admin struct {
 	TOTP     string   `json:"totp,omitempty"`     // two-step login secret, empty = off
 	Recovery []string `json:"recovery,omitempty"` // hashes of one-time recovery codes
 	SMB      string   `json:"smb,omitempty"`      // access to the shared folders, see adminsmb.go
+	Role     string   `json:"role,omitempty"`     // empty = admin, viewer = may only look, see accounts.go
 }
 
 type Share struct {
@@ -73,7 +74,8 @@ type Settings struct {
 	ShareOnline bool           `json:"shareOnline"` // share links work from the internet
 	ShareToken  string         `json:"shareToken"`  // own Cloudflare tunnel (empty = quick tunnel)
 	ShareHost   string         `json:"shareHost"`
-	LinuxSync   string         `json:"linuxSync,omitempty"` // on, off, empty = as the installer chose
+	LinuxSync   string         `json:"linuxSync,omitempty"`  // on, off, empty = as the installer chose
+	NoDiskTest  bool           `json:"noDiskTest,omitempty"` // no health test of the disks every month
 }
 
 type State struct {
@@ -87,6 +89,13 @@ type State struct {
 	Settings    Settings     `json:"settings"`
 	ShareRights int          `json:"shareRights,omitempty"` // see migrateShares
 	ISCSI       []ISCSIDisk  `json:"iscsi,omitempty"`
+
+	Notify       NotifySettings   `json:"notify"`
+	Quotas       map[string]int64 `json:"quotas,omitempty"` // person -> bytes
+	UPS          UPSConf          `json:"ups"`
+	BackupPlaces []BackupPlace    `json:"backupPlaces,omitempty"`
+	BackupTasks  []BackupTask     `json:"backupTasks,omitempty"`
+	DiskTested   string           `json:"diskTested,omitempty"` // month of the last automatic test
 }
 
 var (

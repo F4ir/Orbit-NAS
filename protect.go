@@ -56,6 +56,9 @@ func mountGone(p string) bool {
 	if !features().Disks || !strings.HasPrefix(p, "/mnt/") {
 		return false
 	}
+	if lockedMount(p) {
+		return true
+	}
 	top := "/mnt/" + strings.SplitN(p[len("/mnt/"):], "/", 2)[0]
 	if !sameDev(top, "/") {
 		return false
@@ -89,6 +92,7 @@ func protectMounts() {
 	for _, m := range readState().Mounts {
 		dirs = append(dirs, m.Path)
 	}
+	protectLocked()
 	// a second look at the system disk, without what is mounted on top of it
 	root, err := os.MkdirTemp("/run", "orbit-root-")
 	if err != nil {
@@ -111,6 +115,31 @@ func protectMounts() {
 		}
 		folderFlags(low, func(v int32) int32 { return v | fsImmutable })
 	}
+}
+
+// protectLocked does the same for a locked dataset: its folder is an empty folder on the pool,
+// and what is written there would not be encrypted.
+func protectLocked() {
+	for _, l := range lockedList() {
+		if !strings.HasPrefix(l.Mount, "/mnt/") || !sameDev(l.Mount, filepath.Dir(l.Mount)) {
+			continue
+		}
+		if ents, err := os.ReadDir(l.Mount); err == nil && len(ents) == 0 {
+			folderFlags(l.Mount, func(v int32) int32 { return v | fsImmutable })
+		}
+	}
+}
+
+// removeEmptyFolder removes what is left of the folder of a dataset that is gone.
+func removeEmptyFolder(d string) {
+	if !strings.HasPrefix(d, "/mnt/") || !sameDev(d, filepath.Dir(d)) {
+		return
+	}
+	if ents, err := os.ReadDir(d); err != nil || len(ents) > 0 {
+		return
+	}
+	folderFlags(d, func(v int32) int32 { return v &^ fsImmutable })
+	os.Remove(d)
 }
 
 // removeMountFolder removes the folder that a pool or disk was mounted on, when it is empty.

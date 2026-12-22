@@ -55,7 +55,7 @@ Pages.overview = {
     const al = o.alerts || [];
     if (App.hello.update) al.unshift({ level: 'good', text: t('A new version of') + ' ' + BRAND + ' ' + t('is available.'), link: '#power' });
     if (FEAT.disks && !o.pools.length && !al.length) al.unshift({ level: 'info', text: t('You have no storage pool yet. Create one to start storing files.'), link: '#storage' });
-    render($('#ovAlerts'), al.map(a => `<div class="alert ${a.level}"><i data-i="${a.level === 'info' ? 'info' : a.level === 'good' ? 'sparkle' : 'alert'}"></i><div class="grow">${esc(tAlert(a.text))}</div>${a.link ? `<a class="btn sm" href="${a.link}">${t('Open')}</a>` : ''}</div>`).join(''));
+    render($('#ovAlerts'), al.map(a => `<div class="alert ${a.level}"><i data-i="${a.level === 'info' ? 'info' : a.level === 'good' ? 'sparkle' : 'alert'}"></i><div class="grow">${esc(a.text)}</div>${a.link ? `<a class="btn sm" href="${esc(a.link)}">${t('Open')}</a>` : ''}</div>`).join(''));
     if (!FEAT.disks) {
       const vols = (o.volumes || []).filter(v => !v.root);
       render($('#ovPools'), vols.length ? vols.map(v => `<div style="margin-bottom:16px"><div class="row" style="margin-bottom:8px"><b>${esc(v.path)}</b>${v.writable ? '' : `<span class="pill warn">${t('Read only')}</span>`}<span class="spacer"></span><span class="muted small">${fmtBytes(v.used)} ${t('of')} ${fmtBytes(v.size)}</span></div>${usageBar(v.used, v.size, 'lg')}</div>`).join('')
@@ -89,7 +89,7 @@ Pages.overview = {
   },
   // "Get started": the first steps for a new NAS, with a button for each
   async start(o) {
-    const box = $('#ovStart'); if (!box || App.hello.tourDone) return;
+    const box = $('#ovStart'); if (!box || App.hello.tourDone || App.hello.viewer) return;
     const [users, shares, apps, tf] = await Promise.all([api('users').then(u => u.filter(x => !x.admin)).catch(() => []), api('shares').catch(() => []), api('apps').catch(() => []), api('account/2fa').catch(() => ({}))]);
     if (!box.isConnected) return;
     const nShares = (Array.isArray(shares) ? shares : shares.shares || []).length;

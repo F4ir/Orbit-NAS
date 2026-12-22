@@ -313,25 +313,7 @@ func apiOverview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	alerts := []map[string]string{}
-	for _, p := range pools {
-		if p.Health != "ONLINE" {
-			alerts = append(alerts, map[string]string{"level": "bad", "text": "Pool " + p.Name + " is " + p.Health})
-		}
-		if p.Size > 0 && float64(p.Alloc)/float64(p.Size) > 0.85 {
-			alerts = append(alerts, map[string]string{"level": "warn", "text": "Pool " + p.Name + " is almost full"})
-		}
-	}
-	for _, s := range shares {
-		if st, err := os.Stat(s.Path); err != nil || !st.IsDir() || mountGone(s.Path) {
-			alerts = append(alerts, map[string]string{"level": "bad", "text": "The folder of share " + s.Name + " is missing", "link": "#shares"})
-		}
-	}
-	for _, d := range disks {
-		if d.Smart != nil && !d.Smart.Passed {
-			alerts = append(alerts, map[string]string{"level": "bad", "text": "Disk " + d.Name + " reports SMART errors"})
-		}
-	}
+	alerts := collectAlerts(pools, disks)
 	ok(w, map[string]any{
 		"hostname": hostname(), "os": osName(), "kernel": kernel(), "version": Version,
 		"cpu": model, "cores": cores, "memTotal": mt, "memUsed": mt - ma,
@@ -488,6 +470,8 @@ var services = []struct{ ID, Name, Unit string }{
 	{"ssh", "SSH", "ssh"},
 	{"zed", "ZFS event daemon", "zfs-zed"},
 	{"smartd", "Disk health monitor", "smartmontools"},
+	{"nut", "UPS", "nut-monitor"},
+	{"tailscale", "Tailscale", "tailscaled"},
 }
 
 func apiServices(w http.ResponseWriter, r *http.Request) {

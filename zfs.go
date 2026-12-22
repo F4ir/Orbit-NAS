@@ -286,6 +286,8 @@ type poolReq struct {
 	Ashift      int       `json:"ashift"`
 	Atime       bool      `json:"atime"`
 	Force       bool      `json:"force"`
+	Password    string    `json:"password"` // encrypt the whole pool
+	KeepKey     bool      `json:"keepKey"`  // open by itself after a restart
 }
 
 var minDisks = map[string]int{"stripe": 1, "mirror": 2, "raidz1": 3, "raidz2": 4, "raidz3": 5}
@@ -422,14 +424,34 @@ func apiPoolCreate(w http.ResponseWriter, r *http.Request) {
 	args := []string{"create", "-o", fmt.Sprintf("ashift=%d", ashift), "-o", "autotrim=on",
 		"-O", "compression=" + comp, "-O", "atime=" + atime, "-O", "xattr=sa", "-O", "acltype=posixacl",
 		"-O", "aclinherit=passthrough", "-O", "dnodesize=auto", "-m", "/mnt/" + req.Name}
+	if req.Password != "" {
+		if err := validPassphrase(req.Password); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		args = append(args, cryptArgs("-O")...)
+	}
 	if req.Force {
 		args = append(args, "-f")
 	}
 	args = append(args, req.Name)
 	args = append(args, vargs...)
 	j := startJob("Create pool "+req.Name, func(j *Job) error {
-		if err := j.exec("zpool", args...); err != nil {
-			return err
+		if req.Password == "" {
+			if err := j.exec("zpool", args...); err != nil {
+				return err
+			}
+		} else {
+			j.line("$ zpool " + strings.Join(args, " "))
+			if o, err := runIn(5*time.Minute, req.Password+"\n", "zpool", args...); err != nil {
+				j.line(o)
+				return errPlain(plainZFS(o))
+			}
+			if req.KeepKey {
+				if err := keepKey(req.Name, req.Password, true); err != nil {
+					j.line("the pool is made, but it does not open by itself after a restart: " + err.Error())
+				}
+			}
 		}
 		os.Chmod("/mnt/"+req.Name, 0777)
 		protectMounts()
@@ -655,6 +677,7 @@ func apiPoolAction(w http.ResponseWriter, r *http.Request) {
 	forgetDestroyed()
 	if req.Action == "destroy" {
 		dropSnapTasks(req.Pool)
+		forgetKeys(req.Pool)
 	}
 	ok(w, nil)
 }
@@ -807,7 +830,9 @@ type dsReq struct {
 	Recordsize  string `json:"recordsize"`
 	Atime       string `json:"atime"`
 	Sync        string `json:"sync"`
-	Preset      string `json:"preset"` // generic, smb, apps, media
+	Preset      string `json:"preset"`   // generic, smb, apps, media
+	Password    string `json:"password"` // encrypt it
+	KeepKey     bool   `json:"keepKey"`
 }
 
 func dsProps(req dsReq, create bool) ([]string, error) {
@@ -893,10 +918,24 @@ func apiDatasetCreate(w http.ResponseWriter, r *http.Request) {
 	for _, p := range props {
 		args = append(args, "-o", p)
 	}
+	stdin := ""
+	if req.Password != "" {
+		if err := validPassphrase(req.Password); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		args, stdin = append(args, cryptArgs("-o")...), req.Password+"\n"
+	}
 	args = append(args, req.Name)
-	if o, err := run(time.Minute, "zfs", args...); err != nil {
+	if o, err := runIn(time.Minute, stdin, "zfs", args...); err != nil {
 		fail(w, 400, plainZFS(o))
 		return
+	}
+	if req.KeepKey && req.Password != "" {
+		if err := keepKey(req.Name, req.Password, true); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
 	}
 	if mp, err := run(5*time.Second, "zfs", "get", "-H", "-o", "value", "mountpoint", req.Name); err == nil && strings.HasPrefix(mp, "/") {
 		os.Chmod(mp, 0777)
@@ -980,6 +1019,9 @@ func apiDatasetDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dropSnapTasks(req.Name)
+	forgetKeys(req.Name)
+	removeEmptyFolder(mp)
+	cryptList()
 	ok(w, nil)
 }
 

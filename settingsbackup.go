@@ -76,7 +76,7 @@ func makeBackup() SettingsBackup {
 			}
 		}
 	}
-	for _, f := range []string{sshConf, ntpConf} {
+	for _, f := range []string{sshConf, ntpConf, rcloneConf()} {
 		if c, err := os.ReadFile(f); err == nil {
 			b.Files[f] = string(c)
 		}
@@ -427,6 +427,9 @@ func restoreBackup(j *Job, b SettingsBackup) error {
 			os.MkdirAll(filepath.Dir(f), 0755)
 			os.WriteFile(f, []byte(c), 0644)
 		}
+		if filepath.Base(f) == "rclone.conf" { // the places of the backups, with their passwords
+			writeFileAtomic(rcloneConf(), []byte(c), 0600)
+		}
 	}
 	if _, ok := b.Files[sshConf]; ok {
 		run(30*time.Second, "systemctl", "try-restart", "ssh")
@@ -507,6 +510,10 @@ func restoreBackup(j *Job, b SettingsBackup) error {
 			}
 		}
 	}
+	if c := b.State.UPS; c.Mode == "usb" || c.Mode == "net" {
+		j.line("UPS: open Updates & power and save its settings once more")
+	}
+	applyQuotas()
 	protectMounts()
 	fixBins()
 	j.line("done: log in with the name and password of before")

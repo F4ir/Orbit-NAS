@@ -18,7 +18,7 @@ import (
 var webFS embed.FS
 
 var (
-	Version = "0.9.1"
+	Version = "1.0.0"
 	dataDir = "/var/lib/nasos"
 )
 
@@ -125,6 +125,7 @@ func main() {
 	}
 	mux.Handle("/", noCache(static))
 
+	loadActivity()
 	go statsLoop()
 	go snapshotLoop()
 	go updateLoop()
@@ -133,6 +134,12 @@ func main() {
 		go migrateShares()
 		go fixBins()
 		go backupLoop()
+		go alertLoop()
+		go diskHistoryLoop()
+		go upsLoop()
+		go backupTaskLoop()
+		go runningLoop()
+		go applyQuotas()
 		go func() { time.Sleep(5 * time.Second); applyISCSI() }() // after the pools
 		// a new version can write the Samba settings better: use them right after an update
 		go func() {

@@ -312,6 +312,7 @@ function applyLook(theme, accent) {
   root.style.setProperty('--acc', a);
   root.style.setProperty('--acc2', mode === 'light' ? a : a2);
   root.style.setProperty('--acc-bg', `rgba(${rgb},${mode === 'light' ? .12 : .15})`);
+  const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = mode === 'light' ? '#f4f4f7' : '#0b0b10';
   root.style.setProperty('--on-acc', ['yellow', 'lime'].includes(LOOK.accent) ? '#18181b' : '#fff');
   try { localStorage.setItem('nasLook', JSON.stringify(LOOK)); } catch (e) { }
 }

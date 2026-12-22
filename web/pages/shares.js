@@ -9,9 +9,10 @@ function wireSegs(root) {
 Pages.shares = {
   async show(el) {
     App.actions(`<button class="btn" id="aSet"><i data-i="settings"></i>${t('Settings')}</button><button class="btn primary" id="aShare"><i data-i="plus"></i>${t('New shared folder')}</button>`);
-    const [r, users, links, o] = await Promise.all([api('shares'), api('users'), api('files/links').catch(() => []), Pages.files.online()]);
+    const [r, users, links, o] = await Promise.all([api('shares'), api('users'), App.hello.viewer ? [] : api('files/links').catch(() => []), Pages.files.online()]);
+    const quota = FEAT.zfs ? (await api('quota').catch(() => ({}))).users || {} : {};
     this.data = r; this.users = users.filter(u => !u.admin);
-    const F = Pages.files, s = r.settings, me = App.hello.user, admin = users.find(u => u.admin && u.name === me);
+    const F = Pages.files, s = r.settings, me = App.hello.ownerName, admin = users.find(u => u.admin && u.name === me);
     $('#aShare').onclick = () => this.edit(null);
     $('#aSet').onclick = () => this.settings();
     const off = [];
@@ -39,7 +40,7 @@ Pages.shares = {
           <div class="list-item"><div class="ic"><i data-i="shield"></i></div><div class="main"><b>${esc(me)} <span class="pill acc">${t('Admin')}</span></b><small>${admin ? t('All shared folders, with the password of this page') : t('Cannot open shared folders yet')}</small></div>
             ${admin ? `<button class="icon-btn" id="adM" title="${t('More')}"><i data-i="more"></i></button>` : `<button class="btn sm" id="adOn">${t('Turn on')}</button>`}</div>
           ${this.users.map((u, i) => `<div class="list-item click" data-ue="${i}"><div class="ic"><i data-i="user"></i></div>
-            <div class="main"><b>${esc(u.fullName || u.name)}</b><small>${esc(u.fullName ? u.name + ' · ' : '')}${esc(canOpen(u.name).join(', ') || t('no shared folders'))}</small></div>
+            <div class="main"><b>${esc(u.fullName || u.name)}</b><small>${esc(u.fullName ? u.name + ' · ' : '')}${esc(canOpen(u.name).join(', ') || t('no shared folders'))}</small>${(quota[u.name] || {}).limit ? `<small>${tf('Uses {x} of {y}', fmtBytes(quota[u.name].used), fmtBytes(quota[u.name].limit))}</small>` : ''}</div>
             ${u.smb ? '' : `<span class="pill warn">${t('No password')}</span>`}<button class="icon-btn" data-um="${i}" title="${t('More')}"><i data-i="more"></i></button></div>`).join('')}
           ${this.users.length ? '' : `<p class="muted small" style="margin:12px 4px 4px">${t('Add a person for everyone who should open the folders with their own name and password.')}</p>`}
         </div>
@@ -262,21 +263,27 @@ const People = {
     try { await api('users/delete', { name: u.name }); toast(t('User deleted')); App.reload(); } catch (err) { toast(err.message, 'bad'); }
   },
   // shares: also choose the access here; done: called with the name instead of a reload
-  edit(u, shares, done) {
+  async edit(u, shares, done) {
+    let q = {}; try { q = await api('quota'); } catch (e) { }
+    const mine = (u && q.users && q.users[u.name]) || { used: 0, limit: 0 };
     const isNew = !u, list = (shares || []).filter(s => s.smb && !(s.guest && s.guestWrite));
     const m = modal({
       title: isNew ? t('Add a person') : t('Edit {name}').replace('{name}', () => u.fullName || u.name), icon: 'user',
       body: `<div class="grid g2">${field(t('Username'), `<input type="text" id="uName" value="${esc(u ? u.name : '')}" ${isNew ? '' : 'readonly'} autocapitalize="off" autocomplete="off">`, isNew ? t('Lowercase letters and numbers, for example: anna') : '')}
         ${field(t('Full name'), `<input type="text" id="uFull" value="${esc(u ? u.fullName : '')}">`, t('Optional'))}</div>
         ${field(isNew ? t('Password') : t('New password'), `<input type="password" id="uPw" autocomplete="new-password" placeholder="${isNew ? '' : t('leave empty to keep')}">`, t('At least 8 characters.'))}
-        ${list.length ? `<div class="sub-h">${t('Shared folders')}</div><div class="people">${list.map(s => `<div class="row"><i data-i="folder"></i><b>${esc(s.name)}</b>${s.guest ? `<span class="pill">${t('Everyone can read')}</span>` : ''}<span class="spacer"></span>${accessSeg(s.name, isNew ? 'none' : accessOf(s, u.name))}</div>`).join('')}</div>` : ''}`,
+        ${list.length ? `<div class="sub-h">${t('Shared folders')}</div><div class="people">${list.map(s => `<div class="row"><i data-i="folder"></i><b>${esc(s.name)}</b>${s.guest ? `<span class="pill">${t('Everyone can read')}</span>` : ''}<span class="spacer"></span>${accessSeg(s.name, isNew ? 'none' : accessOf(s, u.name))}</div>`).join('')}</div>` : ''}
+        ${q.supported ? `<div class="mt">${field(t('Most space for this person'), `<input type="text" id="uLim" placeholder="${t('no limit')}" value="${mine.limit ? fmtBytes(mine.limit).replace(' ', '') : ''}">`, (isNew ? '' : tf('Uses {x} now.', fmtBytes(mine.used)) + ' ') + t('For example 500G or 2T. Empty = no limit.'))}</div>` : ''}`,
       foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" id="uOk">${isNew ? t('Add') : t('Save')}</button>`
     });
     wireSegs(m.el);
     m.$('#uOk').onclick = () => busy(m.$('#uOk'), async () => {
       const access = {}, name = m.$('#uName').value.trim().toLowerCase();
       m.$$('.seg[data-acc]').forEach(g => access[g.dataset.acc] = g.dataset.val);
-      await api('users', { name, fullName: m.$('#uFull').value.trim(), password: m.$('#uPw').value, new: isNew, access });
+      const lim = m.$('#uLim') ? parseSize(m.$('#uLim').value) : undefined;
+      if (lim !== undefined && isNaN(lim)) throw new Error(t('Size: use a number like 500G or 2T'));
+      const limit = lim === undefined || (mine.limit && fmtBytes(mine.limit).replace(' ', '') === m.$('#uLim').value.trim()) ? undefined : lim;
+      await api('users', { limit, name, fullName: m.$('#uFull').value.trim(), password: m.$('#uPw').value, new: isNew, access });
       m.close(); toast(isNew ? t('User added') : t('Saved'));
       if (done) done(name); else App.reload();
     });
@@ -287,7 +294,7 @@ async function changeAdminPassword() {
   try { l = await api('linux'); } catch (e) { }
   const m = modal({
     title: t('Change password'), icon: 'key',
-    body: `<p class="muted" style="margin-top:0">${l.sync ? t('One password for everything: this page, network drives and Linux (SSH). They always stay the same.') + ' ' + t('Linux accounts:') + ' ' + esc(l.accounts.join(', ')) + '.' : t('For this page and for network drives.')}</p>
+    body: `<p class="muted" style="margin-top:0">${App.hello.viewer ? t('You use this to log in to this page.') : l.sync && App.hello.owner ? t('One password for everything: this page, network drives and Linux (SSH). They always stay the same.') + ' ' + t('Linux accounts:') + ' ' + esc(l.accounts.join(', ')) + '.' : t('For this page and for network drives.')}</p>
       ${field(t('Current password'), '<input type="password" id="cpOld" autocomplete="current-password">')}
       ${field(t('New password'), '<input type="password" id="cpNew" autocomplete="new-password">', t('At least 8 characters.'))}
       ${field(t('New password again'), '<input type="password" id="cpNew2" autocomplete="new-password">')}`,

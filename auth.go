@@ -247,6 +247,8 @@ func apiLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if !checkPassword(req.User, req.Password) {
 		addFail(ip)
+		logActivity("", ip, "login-failed", req.User)
+		tellLockout(ip)
 		fail(w, 401, "wrong username or password")
 		return
 	}
@@ -258,11 +260,14 @@ func apiLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		if !totpCheck(req.User, a.TOTP, req.Code) && !useRecovery(req.User, req.Code) {
 			addFail(ip)
+			logActivity("", ip, "login-failed", req.User)
+			tellLockout(ip)
 			fail(w, 401, "wrong code")
 			return
 		}
 	}
 	adminSMBLogin(req.User, req.Password)
+	logActivity(req.User, ip, "login", "")
 	newSession(w, r, req.User)
 	ok(w, nil)
 }

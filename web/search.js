@@ -1,14 +1,17 @@
 // Search everything: pages, settings, apps, the app store, shares and files. Open with Ctrl+K or the search button.
 
 const SEARCH_WORDS = [
-  ['system', ['password', 'two-step', '2fa', 'language', 'theme', 'dark', 'light', 'colour', 'color', 'time zone', 'ntp', 'ssh', 'linux', 'root', 'terminal', 'screen', 'https', 'name of the nas', 'hostname', 'login']],
-  ['power', ['update', 'restart', 'reboot', 'shut down', 'power', 'version', 'schedule', 'wake']],
-  ['network', ['ip', 'address', 'dhcp', 'dns', 'gateway', 'fixed address', 'mtu']],
-  ['logs', ['service', 'log', 'docker', 'samba', 'smb', 'nfs']],
-  ['storage', ['pool', 'disk', 'raid', 'zfs', 'smart', 'temperature', 'mirror', 'scrub']],
+  ['system', ['password', 'two-step', '2fa', 'language', 'theme', 'dark', 'light', 'colour', 'color', 'time zone', 'ntp', 'ssh', 'linux', 'root', 'terminal', 'screen', 'https', 'name of the nas', 'hostname', 'login', 'messages', 'notification', 'discord', 'telegram', 'mail', 'accounts', 'phone', 'app']],
+  ['power', ['update', 'restart', 'reboot', 'shut down', 'power', 'version', 'schedule', 'wake', 'ups', 'battery', 'power cut']],
+  ['network', ['ip', 'address', 'dhcp', 'dns', 'gateway', 'fixed address', 'mtu', 'tailscale', 'vpn', 'away from home']],
+  ['logs', ['service', 'log', 'docker', 'samba', 'smb', 'nfs', 'activity', 'history']],
+  ['storage', ['pool', 'disk', 'raid', 'zfs', 'smart', 'temperature', 'mirror', 'scrub', 'encryption', 'lock']],
+  ['disks', ['health', 'temperature', 'smart', 'history', 'test']],
+  ['datasets', ['encryption', 'lock', 'size limit']],
+  ['backup', ['backup', 'cloud', 'google drive', 'onedrive', 'dropbox', 'nextcloud', 'usb disk', 'copy', 'offsite']],
   ['snapshots', ['snapshot', 'back in time', 'ransomware']],
   ['recycle', ['deleted', 'trash', 'restore', 'recycle']],
-  ['shares', ['shared folder', 'share link', 'internet', 'tunnel', 'user', 'people', 'account', 'access', 'rights', 'smb', 'nfs', 'time machine']],
+  ['shares', ['shared folder', 'share link', 'internet', 'tunnel', 'user', 'people', 'account', 'access', 'rights', 'smb', 'nfs', 'time machine', 'space per person', 'size limit']],
 ];
 
 const Search = {
@@ -38,7 +41,7 @@ const Search = {
       const has = s => (s || '').toLowerCase().includes(q);
       const res = [];
       // pages and settings
-      for (const n of NAV.filter(n => !n.need || FEAT[n.need])) {
+      for (const n of NAV.filter(n => tabOk([n.id, n.label, n.need]))) {
         const words = (SEARCH_WORDS.find(w => w[0] === n.id) || [, []])[1];
         const hit = words.find(w => has(t(w)) || has(w));
         if (has(t(n.label)) || has(n.label) || hit) res.push({ group: t('Pages'), icon: n.icon, title: t(n.label), sub: (n.section !== n.label ? t(n.section) : '') + (hit && !has(t(n.label)) ? ' · ' + t(hit) : ''), hash: n.id });

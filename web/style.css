@@ -540,3 +540,27 @@ details.more[open] summary { margin-bottom: 12px; }
 @media (max-width: 900px) { #topNote { padding: 12px 16px 0; } }
 @media (max-width: 640px) { #page .btn, .modal .btn { white-space: normal; } }
 .lost-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 90; display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line2); box-shadow: var(--shadow); max-width: calc(100vw - 24px); }
+
+/* an account that may only look: no buttons that change something (the server refuses them too) */
+body.look-only #pageActions, body.look-only #jobsBtn, body.look-only #page button.btn:not(.ok), body.look-only #page .icon-btn:not(.ok) { display: none !important; }
+body.look-only #page a[id]:not([href]) { display: none; }
+body.look-only #page .switch, body.look-only #page .list-item.click { pointer-events: none; }
+.act { display: flex; align-items: baseline; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.act:last-of-type { border-bottom: 0; }
+.act .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.act b { font-weight: 550; }
+.act .dot { align-self: center; }
+@media (max-width: 820px) { .act { flex-wrap: wrap; row-gap: 2px; } .act > .dim { flex: 1 1 100%; padding-left: 20px; } }
+.dh { position: relative; margin-top: 10px; }
+.dh text { fill: var(--dim); font-size: 11px; }
+.dh .tip { position: absolute; top: -8px; background: var(--toast); border: 1px solid var(--line2); border-radius: 8px; padding: 4px 9px; font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: var(--shadow); }
+/* opened from the home screen of a phone: keep clear of the notch and the bottom bar */
+@supports (padding: env(safe-area-inset-top)) {
+  @media (display-mode: standalone) {
+    #top { padding-top: max(14px, env(safe-area-inset-top)); }
+    #side { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+    #page { padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
+  }
+}
+.pool-head .ov { overflow-wrap: anywhere; }
+@media (max-width: 820px) { .pool-head > div[style]:nth-child(2) { flex: 1 1 calc(100% - 64px) !important; } .chips.wrap { flex-wrap: wrap; overflow: visible; } }

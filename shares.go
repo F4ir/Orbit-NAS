@@ -456,6 +456,9 @@ func applyShares() error {
 	setService("nmbd", smb)
 	if smb {
 		run(20*time.Second, "smbcontrol", "smbd", "reload-config")
+		now := accessLevels(s)
+		dropSMB(lostAccess(lastAccess, now))
+		lastAccess = now
 	}
 	setService("nfs-server", nfs)
 	if nfs {
@@ -540,6 +543,7 @@ func apiUserSave(w http.ResponseWriter, r *http.Request) {
 		New      bool   `json:"new"`
 		// access per share: write, read or none (only the shares that change)
 		Access map[string]string `json:"access"`
+		Limit  *int64            `json:"limit"` // most space in bytes, 0 = no limit
 	}
 	if !decode(w, r, &req) {
 		return
@@ -623,6 +627,12 @@ func apiUserSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.Limit != nil && *req.Limit >= 0 && *req.Limit != readState().Quotas[req.Name] {
+		if err := setQuota(req.Name, *req.Limit); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+	}
 	ok(w, nil)
 }
 
@@ -644,7 +654,11 @@ func apiUserDelete(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unknown user")
 		return
 	}
+	if readState().Quotas[req.Name] > 0 {
+		setQuota(req.Name, 0) // a next person may get the same number
+	}
 	run(10*time.Second, "smbpasswd", "-x", req.Name)
+	dropSMB(map[string]bool{req.Name: true})
 	o, err := run(20*time.Second, "userdel", req.Name)
 	if err != nil { // still connected somewhere: the account goes anyway
 		o, err = run(20*time.Second, "userdel", "-f", req.Name)

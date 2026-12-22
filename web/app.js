@@ -3,14 +3,15 @@
 // Most important first, System last.
 const SECTIONS = [
   { id: 'overview', icon: 'home', label: 'Overview', tabs: [['overview', 'Overview']] },
-  { id: 'storage', icon: 'pool', label: 'Storage', tabs: [['storage', 'Pools'], ['disks', 'Disks', 'disks'], ['datasets', 'Datasets', 'zfs'], ['snapshots', 'Snapshots', 'zfs']] },
+  { id: 'storage', icon: 'pool', label: 'Storage', tabs: [['storage', 'Pools'], ['disks', 'Disks', 'disks'], ['datasets', 'Datasets', 'zfs'], ['snapshots', 'Snapshots', 'zfs'], ['backup', 'Backup']] },
   { id: 'sharing', icon: 'share', label: 'Sharing', tabs: [['shares', 'Sharing']] },
   { id: 'filesx', icon: 'folder', label: 'Files', tabs: [['files', 'Files'], ['recycle', 'Recycle bin'], ['cleanup', 'Space used'], ['dups', 'Double files']] },
   { id: 'appsx', icon: 'box', label: 'Apps', tabs: [['apps', 'My apps'], ['store', 'App store'], ['containers', 'Containers']] },
   { id: 'vms', icon: 'monitor', label: 'Virtual machines', tabs: [['vms', 'Virtual machines', 'vms']], need: 'vms' },
   { id: 'systemx', icon: 'settings', label: 'System', tabs: [['system', 'Settings'], ['network', 'Network'], ['power', 'Updates & power'], ['logs', 'Services & logs']] },
 ];
-const tabOk = tab => !tab[2] || FEAT[tab[2]];
+const VIEWER_NO = ['files', 'recycle', 'cleanup', 'dups', 'store', 'logs', 'vms'];
+const tabOk = tab => (!tab[2] || FEAT[tab[2]]) && !(App.hello && App.hello.viewer && VIEWER_NO.includes(tab[0]));
 const sectionOf = page => SECTIONS.find(s => s.tabs.some(x => x[0] === page)) || SECTIONS[0];
 // flat list of all pages (used by search and page titles)
 const NAV = SECTIONS.flatMap(s => s.tabs.map(x => ({ id: x[0], icon: s.icon, label: x[1], section: s.label, need: x[2] })));
@@ -128,6 +129,7 @@ const App = {
     $('#brandLogo').innerHTML = logoSVG(36);
     $('#hostName').textContent = this.hello.hostname;
     FEAT = Object.assign(FEAT, this.hello.features || {});
+    document.body.classList.toggle('look-only', !!this.hello.viewer);
     this.drawNav();
     $$('[data-t]').forEach(el => { el.dataset.src = el.dataset.src || el.textContent; el.textContent = t(el.dataset.src); });
     hydrateIcons(document);
@@ -149,7 +151,7 @@ const App = {
     return '';
   },
   drawNav() {
-    $('#nav').innerHTML = SECTIONS.filter(s => !s.need || FEAT[s.need]).map(s => {
+    $('#nav').innerHTML = SECTIONS.filter(s => (!s.need || FEAT[s.need]) && s.tabs.some(tabOk)).map(s => {
       const b = s.tabs.map(x => this.badge(x[0])).join('');
       return `<a class="nav-item" href="#${s.tabs[0][0]}" data-sec="${s.id}"><i data-i="${s.icon}"></i><span>${t(s.label)}</span>${b ? b.match(/<em>.*?<\/em>/)[0] : ''}</a>`;
     }).join('');
@@ -159,7 +161,8 @@ const App = {
   route() {
     let id = (location.hash || '#overview').slice(1).split('/')[0] || 'overview';
     if (id === 'users' || id === 'links') id = 'shares'; // old addresses, all on one page now
-    const page = Pages[id] ? id : 'overview';
+    let page = Pages[id] ? id : 'overview';
+    if (this.hello.viewer && VIEWER_NO.includes(page)) page = 'overview';
     const sec = sectionOf(page);
     $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.sec === sec.id));
     // remember the last tab of each part, so the menu brings you back there
@@ -187,7 +190,7 @@ const App = {
     n.hidden = !this.hello.defaultPw;
     if (n.hidden) return;
     render(n, `<div class="alert warn"><i data-i="alert"></i><div class="grow"><b>${t('Change the default password')}</b><br>${t('Linux (SSH) still has the password that everyone can find. Choose your own now.')}</div><button class="btn sm" id="tnBtn">${t('Change password')}</button></div>`);
-    $('#tnBtn').onclick = () => this.hello.linuxSync ? changeAdminPassword() : Pages.system.linuxPassword();
+    $('#tnBtn').onclick = () => this.hello.linuxSync && this.hello.owner ? changeAdminPassword() : Pages.system.linuxPassword();
   },
   async refreshNote() { try { const h = await api('hello'); this.hello.defaultPw = h.defaultPw; this.hello.linuxSync = h.linuxSync; this.note(); } catch (e) { } },
   // every page gets its own fresh box: when you click on before a slow page is done,

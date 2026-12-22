@@ -106,8 +106,10 @@ func setAdminPassword(name, pw string) error {
 	if strings.ContainsAny(pw, "\r\n\x00") {
 		return errors.New("this password cannot be used")
 	}
-	if err := syncLinux(pw); err != nil {
-		return err
+	if name == owner() { // more admins can exist, Linux follows the first one
+		if err := syncLinux(pw); err != nil {
+			return err
+		}
 	}
 	salt := randHex(16)
 	if err := withState(func(s *State) error {
@@ -243,7 +245,7 @@ func setNoLogin(on bool) error {
 
 func apiLinux(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"users": linuxLogins(), "default": defaultPassword(), "noLogin": noLogin(), "orbitScreen": hasOrbitScreen(),
-		"sync": linuxSync(), "accounts": linuxAccounts()})
+		"sync": linuxSync(), "accounts": linuxAccounts(), "owner": owner()})
 }
 
 func apiLinuxSync(w http.ResponseWriter, r *http.Request) {
@@ -255,6 +257,10 @@ func apiLinuxSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := "off"
+	if req.On && currentUser(r) != owner() {
+		fail(w, 400, "only the first account can turn this on, Linux gets its password")
+		return
+	}
 	if req.On {
 		if !adminSure(w, r, req.Password) {
 			return
