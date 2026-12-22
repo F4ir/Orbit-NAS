@@ -335,7 +335,8 @@ func apiVMCreate(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "--osinfo", "detect=on,require=off,name=generic")
 	}
 	if req.UEFI && req.OS != "windows11" {
-		args = append(args, "--boot", "uefi")
+		// without Secure Boot: many Linux ISOs are not signed and would only show the firmware menu
+		args = append(args, "--boot", "uefi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=no,firmware.feature1.name=enrolled-keys,firmware.feature1.enabled=no")
 	}
 	if iso != "" {
 		// the ISO is taken out by itself after the first restart, so nobody forgets it

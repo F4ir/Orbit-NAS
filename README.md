@@ -46,7 +46,7 @@ The menu has seven parts. Each part has its pages as tabs at the top.
 - Change the settings of an app (Open button, compose file, `.env`) and edit its config files.
 - Orbit sees when an app has a new version: update one, update all, or let an app update itself at night. Before every update Orbit keeps the old version (and on a ZFS pool a snapshot of the app data), so you can undo an update with one click.
 
-**Virtual machines** (beta)
+**Virtual machines**
 - Run Windows, Linux or other systems with KVM and use their screen right in the browser, keyboard and mouse included.
 - Snapshots, clones and USB or PCI devices (like a graphics card) for a VM. Not in a container.
 
